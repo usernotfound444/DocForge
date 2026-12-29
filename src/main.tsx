@@ -355,6 +355,7 @@ function App() {
       [1, 2, 5, 6, 8].includes(section) &&
       ![
         "Inspect",
+        "Export fields",
         "Sign with certificate",
         "Validate signatures",
         "Compare",
@@ -1315,10 +1316,11 @@ function App() {
                         "Text",
                         "Date",
                         "Checkbox",
+                        "Radio",
                         "Dropdown",
                         "Signature",
                       ])}
-                      {cfg.fieldType === "Dropdown" &&
+                      {["Dropdown", "Radio"].includes(cfg.fieldType) &&
                         field("replacement", "Choices · separate with |")}
                       <div className="row">
                         {prop("x", "Left")}

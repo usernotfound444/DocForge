@@ -3,6 +3,17 @@ from worker import *
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import letter
 class Checks(unittest.TestCase):
+    def test_radio(self):
+        args=dict(fieldType='Radio',text='Team',style=dict(x=.1,y=.5,w=.3,h=.05))
+        with self.assertRaises(ValueError):
+            self.file('Create field',replacement='A|A',**args)
+        created=self.file('Create field',replacement='East|West',**args)
+        result=self.file('Fill',[created],text='{"Team":"West"}')
+        reader=PdfReader(result)
+        self.assertEqual(reader.get_fields()['Team']['/V'],'/West')
+        self.assertEqual([a.get_object()['/AS'] for a in reader.pages[0]['/Annots']],['/Off','/West'])
+        with self.assertRaises(ValueError):
+            self.file('Fill',[created],text='{"Team":"Other"}')
     def test_preview(self):
         import base64
         files=set(self.root.iterdir())

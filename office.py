@@ -2,7 +2,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import subprocess, shutil, zipfile, os
+import re, subprocess, shutil, zipfile, os
 
 class TextOnly(HTMLParser):
     def __init__(self):
@@ -25,16 +25,30 @@ def office(source,dest):
         root=Path(temp)
         copy=root/('document'+source.suffix.lower())
         shutil.copyfile(source,copy)
+        discard=set()
         with zipfile.ZipFile(copy) as zipdoc:
+            if len(zipdoc.namelist())!=len(set(n.casefold() for n in zipdoc.namelist())):
+                raise ValueError('Duplicate Office parts rejected')
             if sum(m.file_size for m in zipdoc.infolist())>256*1024*1024:raise ValueError('Office data too large')
             for item in zipdoc.infolist():
                 name=item.filename.lower()
+                if re.fullmatch(r'(ppt|xl|word)/printersettings/printersettings[0-9]+\.bin',name):
+                    discard.add(item.filename)
+                    continue
                 if any(s in name for s in ['activex','macrosheets','vbaproject','externallinks','embeddings/']) or name.endswith('.bin'):
                     raise ValueError('Embedded or active Office component rejected')
                 if name.endswith('.rels') or name=='[content_types].xml':
                     data=zipdoc.read(item).lower()
                     if b'external' in data or b'macroenabled' in data or b'vba' in data or b'\0' in data:
                         raise ValueError('External relationship or active content rejected')
+            if discard:
+                clean=root/('clean'+source.suffix.lower())
+                with zipfile.ZipFile(clean,'w',zipfile.ZIP_DEFLATED) as output:
+                    for item in zipdoc.infolist():
+                        if item.filename not in discard:
+                            output.writestr(item.filename,zipdoc.read(item))
+        if discard:
+            clean.replace(copy)
         profile=root/'profile'
         (profile/'user').mkdir(parents=True)
         (profile/'user/registrymodifications.xcu').write_text("""<?xml version="1.0" encoding="UTF-8"?>

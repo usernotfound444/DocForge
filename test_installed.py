@@ -17,6 +17,29 @@ def call(op,paths=None,**kw):
     return [Path(s) for s in report['paths']]
 
 def test():
+    # Kill only our own disposable worker during staging. No output may be published.
+    import hashlib
+    before=hashlib.sha256(sample.read_bytes()).digest()
+    scratch=root/'interrupted'
+    scratch.mkdir()
+    job=dict(op='OCR',paths=[str(sample)],folder=str(scratch),dpi=300,lang='eng')
+    with subprocess.Popen([str(exe)],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+        proc.stdin.write(json.dumps(job).encode())
+        proc.stdin.close()
+        try:
+            limit=time.monotonic()+30
+            while not list(scratch.glob('.docforge-*.tmp')):
+                assert proc.poll() is None and time.monotonic()<limit
+                time.sleep(.01)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+    assert not list(scratch.glob('*.pdf')) and before==hashlib.sha256(sample.read_bytes()).digest()
+    recovered=call('OCR',folder=str(scratch),lang='eng')[0]
+    assert 'Annual' in PdfReader(recovered).pages[0].extract_text()
+    print('Interrupted staging, original integrity and retry OK')
+
     src=Image.open('.local/scan.png').convert('RGB')
     sources=[]
     for fmt in ['PNG','JPEG','BMP','TIFF','WEBP']:
@@ -43,7 +66,7 @@ def test():
     assert out.count('None')==3 and '+++' not in out
     print('Compare report OK')
     out=call('Create field',text='Name',fieldType='Text',style=dict(x=.1,y=.8,w=.2,h=.04))[0]
-    values={'Name':'Example'}
+    values={'Name':'/Example'}
     out=call('Fill',[out],text=json.dumps(values))[0]
     assert json.loads(call('Export fields',[out])[0].read_text('utf8'))==values
     print('JSON round trip OK')
@@ -62,3 +85,5 @@ def test():
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
     root=Path(name)
     test()
+
+

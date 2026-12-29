@@ -415,14 +415,14 @@ def run(j):
                 notes.append(pdfops.optimize(pdf,dpi,j.get('quality',75),j['mode']=='Images only'))
                 output()
             elif op=='Export fields':
-                data={str(f.T):str(f.get('/V','')).lstrip('/') for f in pdf.Root.AcroForm.Fields if f.get('/FT')!=q.Name.Sig and '/T' in f}
+                data={str(f.T):(str(f.get('/V','')).removeprefix('/') if f.get('/FT')==q.Name.Btn else str(f.get('/V',''))) for f in pdf.Root.AcroForm.Fields if f.get('/FT')!=q.Name.Sig and '/T' in f}
                 emit('json',lambda path:path.write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf8'))
             elif op=='Inspect':
                 info={'metadata':{str(k):str(v)[:500] for k,v in pdf.docinfo.items()},'attachments':list(pdf.attachments.keys()),'fields':{},'signatures':[],'active entries':sorted(set(str(k) for obj in pdf.objects if isinstance(obj,q.Dictionary) for k in obj.keys() if k in ['/JS','/JavaScript','/AA','/OpenAction','/OCProperties','/EmbeddedFiles','/XFA']))}
                 for f in pdf.Root.get('/AcroForm',{}).get('/Fields',[]):
                     key=str(f.get('/T',''))
                     if f.get('/FT')==q.Name.Sig: info['signatures'].append([key,'Present' if '/V' in f else 'Empty'])
-                    else: info['fields'][key]=str(f.get('/V','')).lstrip('/')
+                    else: info['fields'][key]=(str(f.get('/V','')).removeprefix('/') if f.get('/FT')==q.Name.Btn else str(f.get('/V','')))
                 info['first selected page images']=list(pages[ids[0]].get_images().keys())
                 notes.append(json.dumps(info,ensure_ascii=False,indent=2))
             elif op=='Attachment':
@@ -591,6 +591,17 @@ def run(j):
                     form=c.acroForm
                     args=dict(name=namefield,x=l,y=b)
                     if kind=='Checkbox':form.checkbox(**args,size=min(r-l,t-b))
+                    elif kind=='Radio':
+                        choices=j['replacement'].split('|')
+                        require(2<=len(choices)<=20 and len(set(choices))==len(choices) and
+                                all(re.fullmatch('[A-Za-z0-9_-]{1,40}',x) and x!='Off' for x in choices),
+                                'Enter 2 to 20 unique simple states separated by |')
+                        gap=(r-l)/len(choices)
+                        size=min(gap*.8,t-b)
+                        require(size>=5,'Increase the field width or height')
+                        for index,value in enumerate(choices):
+                            form.radio(name=namefield,x=l+gap*index,y=b,size=size,
+                                       value=value,selected=index==0)
                     elif kind=='Dropdown':
                         choices=j['replacement'].split('|')
                         require(len(choices)>1,'Separate two or more choices with |')
@@ -602,18 +613,22 @@ def run(j):
                         template=layer.Root.AcroForm
                         temp=template.Fields[0]
                         if '/P' in temp: del temp.P
+                        for widget in temp.get('/Kids',[]):
+                            if '/P' in widget: del widget.P
                         field=pdf.copy_foreign(temp)
                         if kind=='Date': field.DocForgeDate=True; field.MaxLen=10
                         if kind=='Signature':
                             field.FT=q.Name.Sig
                             for k in ['/V','/DV','/MaxLen']:
                                 if k in field: del field[k]
-                        field.P=page.obj
+                        if '/Kids' not in field: field.P=page.obj
                         if '/DR' in template and '/DR' not in acro: acro.DR=pdf.copy_foreign(layer.make_indirect(template.DR))
                         if '/DA' not in acro: acro.DA=q.String('/Helv 12 Tf 0 g')
                         acro.Fields.append(field)
                         if '/Annots' not in page: page.Annots=q.Array()
-                        page.Annots.append(field)
+                        for widget in field.get('/Kids',[field]):
+                            widget.P=page.obj
+                            page.Annots.append(widget)
                 elif op=='Fill': fields(pdf,json.loads(j['text']))
                 elif op=='Flatten':
                     require('/XFA' not in pdf.Root.get('/AcroForm',{}),'XFA unsupported')
@@ -654,4 +669,5 @@ if __name__=='__main__':
         result=run(request)
     except Exception as e: result={'error':str(e)[:500] or type(e).__name__}
     print(json.dumps(result),flush=True)
+
 
