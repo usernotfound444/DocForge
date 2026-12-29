@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 candidate
+
+See [the verification record](CANDIDATE.md) for open checks. This candidate expands original text editing, adds verified TrueType subsetting, shares repeated resources, corrects perspective before OCR and classifies comparison differences. It also pins Windows wheels by hash and records native binary origins.
+
 ## 1.1.0
 
 * Updated PDF.js and Vitest, added local CMaps and a build check for excluded Pillow modules.

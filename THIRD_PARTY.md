@@ -26,3 +26,9 @@ The release includes NOTICES.txt and DEPENDENCIES.json separately for inspection
 [FontTools](https://github.com/fonttools/fonttools/blob/main/LICENSE) 4.69.1 uses the MIT license. The application includes its license texts. The subset tool checks the [OpenType embedding flags](https://learn.microsoft.com/en-us/typography/opentype/spec/os2#fstype) and accepts only 0 or 8. Users remain responsible for font rights. Generated test glyphs are created locally.
 
 Windows wheel downloads are pinned in windows-wheels.lock. The build records each packaged DLL and Python extension against its wheel RECORD digest or the selected Python runtime. This identifies the immediate supplier of each file. It does not enumerate all statically linked libraries or verify downstream build patches.
+
+### Candidate native component findings
+
+The packaged worker uses CPython 3.11.18, QPDF 12.4.4, PDFium 161.0.8216.0, Tesseract 5.5.4, Leptonica 1.87.0, libxml2 2.11.9 and libxslt 1.1.45 as reported by their runtime bindings. See SECURITY.md for the QPDF static OpenSSL issue. The frozen candidate includes wheel notices for PDFium, Pillow and tesserocr, including libiconv, Leptonica, ICU, libarchive, libcurl, image codecs and compression libraries. The operating system supplies the two Visual C++ runtime copies.
+
+This software is based in part on the work of the Independent JPEG Group. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org/). All rights reserved. FreeType is used under the FreeType Project License. Other component terms are reproduced in the license notices. Retain these acknowledgements, license texts, MPL source links and the corresponding libiconv source when distributing a reviewed build.

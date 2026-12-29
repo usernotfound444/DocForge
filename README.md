@@ -1,6 +1,7 @@
 # DocForge
 
-**1.1.0 · Windows 11 x64 · unsigned prerelease**
+**Windows 11 x64 · [1.2.0 candidate](CANDIDATE.md) · [1.1.0 public prerelease](https://github.com/usernotfound444/DocForge/releases/tag/v1.1.0)**
+
 B D Chandan Behera · Chandan Labs
 
 Open PDFs, organize pages, annotate, extract text, convert images, run local OCR and export new files. No accounts, remote processing, subscriptions, telemetry or paid services. Upgrade from 1.0.0 before opening documents. See the [security review](SECURITY.md). Use trusted test copies and check every output.
@@ -21,7 +22,7 @@ Use Windows x64, Python 3.11.18 x64, stable Rust with MSVC and C++ Build Tools o
 npm ci
 python -m venv .venv
 . .venv/Scripts/Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install --only-binary=:all: --require-hashes -r windows-wheels.lock
 python prepare.py --models
 npm run lint
 npm test
@@ -29,7 +30,7 @@ npm run build
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo test --release --manifest-path src-tauri/Cargo.toml --locked
 cargo clippy --release --manifest-path src-tauri/Cargo.toml --locked -- -D warnings
-python test_worker.py
+python -m unittest test_worker test_advanced
 ./package-worker.ps1
 npm run tauri -- build --bundles nsis
 ```
@@ -50,3 +51,9 @@ Run these optional checks only in a development workspace. They generate synthet
 python benchmark.py "$env:LOCALAPPDATA\DocForge\engine\forge\forge.exe"
 python test_installed.py
 ~~~
+
+### Additional candidate checks
+
+Use a private build directory on a Windows 11 test machine. After installing, run benchmark.py with the installed worker as described above. Then run test_installed.py, test_candidate.py with Poppler pdftotext on PATH, and ./test_ocr.ps1. The OCR measurement needs Nirmala UI. It uses synthetic local images and leaves results in .local. Run test_signatures.py and test_trust.py with the optional pyHanko environment. The latter creates a temporary root for its own check and leaves system trust settings unchanged.
+
+From PowerShell run ./verify_candidate.ps1 -Installer $installer -ExpectedSignerThumbprint $thumbprint, where the values identify the candidate installer and the authorized publisher. Use -Manifest to point to a separately verified DEPENDENCIES.json from that build. The test checks installation files and signing prerequisites. See [candidate status](CANDIDATE.md) for separate device and release checks.

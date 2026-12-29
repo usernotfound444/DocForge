@@ -1,4 +1,8 @@
-# Verification record · 1.1.0 prerelease
+# Verification record
+
+[Current 1.2.0 candidate and release blockers](CANDIDATE.md)
+
+## Published 1.1.0 prerelease
 
 This implementation is incomplete against the full product brief. It is intended for evaluation with trusted inputs. See the [conversion matrix](SUPPORTED_FORMATS.md), [manual](USER_GUIDE.md) and [security notes](SECURITY.md).
 
