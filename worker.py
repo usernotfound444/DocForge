@@ -77,7 +77,10 @@ def redaction(doc,marks,path,dpi):
 def font(text=''):
     if any(0x900<=ord(c)<0xc00 for c in text):
         if 'Indic' not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(TTFont('Indic',str(Path(os.environ['WINDIR'])/'Fonts/Nirmala.ttf')))
+            folder=Path(os.environ['WINDIR'])/'Fonts'
+            face=next((folder/f for f in ['Nirmala.ttf','Nirmala.ttc'] if (folder/f).is_file()),None)
+            require(face,'Enable Nirmala UI in Windows Fonts to embed Indic OCR text')
+            pdfmetrics.registerFont(TTFont('Indic',str(face),subfontIndex=0))
         return 'Indic'
     if 'Local' not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont('Local',str(Path(os.environ['WINDIR'])/'Fonts/arial.ttf')))

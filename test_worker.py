@@ -88,6 +88,13 @@ class Checks(unittest.TestCase):
         self.assertTrue(PdfReader(out).pages[0].images)
     def test_scan_options(self):
         self.assertIn('PRIVATE',self.do('OCR',[self.pic],auto=True,trim=True,deskew=True,noise=True,enhance=True)['notes'])
+    def test_indic_embedding(self):
+        if not any((Path(os.environ['WINDIR'])/'Fonts'/f).is_file() for f in ['Nirmala.ttf','Nirmala.ttc']):
+            self.skipTest('Nirmala UI unavailable')
+        text='\u0915 \u0b15'
+        src=self.root/'indic.txt'
+        src.write_text(text,'utf8')
+        self.assertIn(text,PdfReader(self.file('Text to PDF',[src])).pages[0].extract_text())
     def test_html(self):
         path=self.root/'example.html'
         path.write_text('<h1>Example header</h1><script>invisible</script><p>Example body</p>')
