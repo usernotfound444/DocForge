@@ -20,6 +20,8 @@ export const groups = [
     "Booklet",
     "Compress",
     "Watermark",
+    "Background",
+    "Remove design",
   ],
   [
     "Converter",
@@ -40,6 +42,7 @@ export const groups = [
     "Forms & signatures",
     "Fill",
     "Create field",
+    "Edit field",
     "Export fields",
     "Sign with certificate",
     "Validate signatures",
@@ -50,6 +53,7 @@ export const groups = [
   [
     "Security",
     "Redact",
+    "Sanitize",
     "Protect",
     "Unlock",
     "Strip metadata",
@@ -74,7 +78,7 @@ export const groups = [
     "PowerPoint",
     "Extract text",
   ],
-  ["Compare", "Compare"],
+  ["Compare", "Compare", "Visual report"],
   ["Recent documents"],
   ["Settings"],
 ];
@@ -115,9 +119,19 @@ export const advice: Record<string, string> = {
     "Optional pyHanko engine. Choose only your authorized PKCS#12 key. Creates an incremental signature in a new copy. Existing signed or encrypted documents are refused.",
   "Validate signatures":
     "Optional pyHanko engine. Checks embedded PDF signatures against the local trust environment without live revocation data. This cannot establish identity by itself.",
+  "Visual report":
+    "Export a new PDF. Red pixels show any rendered difference at 96 DPI, including spacing and font changes. Use Compare for the text diff.",
+  Background:
+    "Place a color, image or text behind existing content. Opaque page artwork can hide backgrounds. Coordinates are fractions from the top left.",
+  "Remove design":
+    "Removes DocForge 1.1 watermarks and backgrounds on selected pages. Existing arbitrary marks cannot be removed.",
+  "Edit field":
+    "Rename an existing simple field or change its read-only or required flag. Signature fields are excluded.",
+  Sanitize:
+    "Build a raster-only copy. Discards scripts, links, fields, hidden text, metadata and attachments. All visible information remains.",
   Edit: "Drag across the page to place an object. Select Move to reposition or resize. Text, ink and images are appearances only. Notes are PDF annotations.",
   "Replace text":
-    "Exact ASCII Tj runs only in standard Helvetica, Times or Courier. All matching runs change. Leave replacement empty to delete. No reflow. Never use for redaction.",
+    "Exact ASCII Tj or unpositioned TJ runs only in standard Helvetica, Times or Courier. All matching runs change. Leave replacement empty to delete. No reflow. Never use for redaction.",
   "Create field":
     "Position on the first selected page in fractions measured from top left. Signature fields are unsigned placeholders.",
   "Replace image":
@@ -136,7 +150,7 @@ export const advice: Record<string, string> = {
   Watermark:
     "Use {page}, {pages} or {date}. Position and size are fractions of the page.",
   Compress:
-    "Lossless rewrites PDF streams. Other presets create JPEG pages and discard selectable text, links, forms and annotations. Compare before sharing.",
+    "Lossless consolidates duplicate images. Images only recompresses suitable RGB and grayscale images and retains text. Remaining presets create JPEG pages and discard selectable text, links, forms and annotations. Compare before sharing.",
   OCR: "Creates a searchable image PDF. Review extracted text below and export corrections as TXT. Existing interactive features are lost.",
   Fill: "Use Inspect first. Enter a JSON object mapping flat field names to strings. For buttons use Yes or Off if supported. No XFA or scripts.",
   Flatten:
@@ -155,3 +169,21 @@ export const advice: Record<string, string> = {
   Insert: "Appends the other PDFs before the first selected page.",
   Blank: "Adds a US Letter page before the first selected page.",
 };
+
+export function movePage(order: number[], from: number, to: number) {
+  const a = order.slice();
+  if (!a.includes(from) || !a.includes(to)) return a;
+  const target = a.indexOf(to);
+  a.splice(a.indexOf(from), 1);
+  a.splice(target, 0, from);
+  return a;
+}
+export function orderFor(range: string, count: number) {
+  const pages = Array.from({ length: count }, (_, i) => i + 1);
+  const ids = range.split(",").map(Number);
+  return ids.length === count &&
+    new Set(ids).size === count &&
+    ids.every((n) => Number.isInteger(n) && n >= 1 && n <= count)
+    ? ids
+    : pages;
+}

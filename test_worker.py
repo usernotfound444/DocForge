@@ -3,6 +3,17 @@ from worker import *
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import letter
 class Checks(unittest.TestCase):
+    def test_preview(self):
+        import base64
+        files=set(self.root.iterdir())
+        result=run(dict(paths=[self.path],op='Split',step=2,preview=3))
+        self.assertEqual(result['count'],4)
+        self.assertTrue(base64.b64decode(result['image']).startswith(b'\x89PNG'))
+        self.assertEqual(files,set(self.root.iterdir()))
+    def test_stale_mask(self):
+        with self.assertRaisesRegex(Exception,'Source changed'):
+            self.do('Redact',marks=[self.mark],digest='0'*64)
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
@@ -106,6 +117,73 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):self.file('Redact',marks=[self.mark|dict(x=3)])
         self.assertEqual(self.path.read_bytes(),before)
         self.assertFalse(list(self.root.glob('.docforge-*.tmp')))
+    def test_sanitize(self):
+        with q.open(self.path,allow_overwriting_input=True) as pdf:
+            pdf.attachments['example.txt']=b'Private attachment'
+            pdf.Root.OpenAction=q.Dictionary(S=q.Name.GoTo,D=[pdf.pages[0].obj,q.Name.Fit])
+            pdf.save(self.path)
+        clean=self.file('Sanitize')
+        with q.open(clean) as p:
+            self.assertFalse(p.attachments or '/OpenAction' in p.Root or '/Info' in p.trailer)
+            self.assertEqual(len(p.pages),4)
+            self.assertEqual(len(p.pages[0].get_images()),1)
+    def test_layers(self):
+        styled=self.file('Background',style=self.mark|dict(kind='Fill color',color='#FF0000'),text='')
+        marked=self.file('Watermark',[styled],text='Sample',style=self.mark|dict(kind='Text'))
+        self.assertIn('Sample',PdfReader(marked).pages[0].extract_text())
+        restored=self.file('Remove design',[marked])
+        with pdfium.PdfDocument(restored) as new,pdfium.PdfDocument(self.path) as old,pdfium.PdfDocument(styled) as background:
+            raw=lambda doc:render(doc,0,90)[0].tobytes()
+            self.assertEqual(raw(new),raw(old))
+            self.assertNotEqual(raw(background),raw(old))
+    def test_rotated_overlay(self):
+        rotated=self.file('Rotate')
+        edited=self.file('Edit',[rotated],marks=[self.mark|dict(kind='Text',text='Overlay')])
+        self.assertIn('Overlay',PdfReader(edited).pages[0].extract_text())
+        with pdfium.PdfDocument(edited) as new,pdfium.PdfDocument(rotated) as old:
+            self.assertEqual(new[0].get_size(),old[0].get_size())
+    def test_field_constraints(self):
+        d=self.file('Create field',fieldType='Date',text='Date',style=self.mark)
+        with self.assertRaises(ValueError): self.file('Fill',[d],text=json.dumps({'Date':'2026-02-30'}))
+        v=self.file('Fill',[d],text=json.dumps({'Date':'2026-12-27'}))
+        r=self.file('Edit field',[v],text='Date',change='Rename',replacement='DueDate')
+        self.assertIn('DueDate',PdfReader(r).get_fields())
+        frozen=self.file('Edit field',[r],text='DueDate',change='Read only',replacement='')
+        with self.assertRaises(ValueError): self.file('Fill',[frozen],text=json.dumps({'DueDate':'2026-01-01'}))
+    def test_image_optimization(self):
+        c=Canvas(str(self.path),pagesize=letter)
+        c.drawImage(str(self.pic),0,0,500,650)
+        c.drawString(36,700,'Preserved text')
+        c.showPage()
+        c.save()
+        out=self.file('Compress',mode='Images only',dpi=72)
+        self.assertIn('Preserved text',PdfReader(out).pages[0].extract_text())
+        self.assertLess(max(PdfReader(out).pages[0].images[0].image.size),1584)
+    def test_dedup(self):
+        from pdfops import optimize
+        pdf=q.Pdf.new()
+        for _ in range(2):
+            page=pdf.add_blank_page()
+            obj=pdf.make_stream(b'123',Type=q.Name.XObject,Subtype=q.Name.Image,Width=1,Height=1,BitsPerComponent=8,ColorSpace=q.Name.DeviceRGB)
+            page.Resources=q.Dictionary(XObject=q.Dictionary(A=obj))
+        optimize(pdf,144,75,False)
+        self.assertEqual(pdf.pages[0].Resources.XObject.A.objgen,pdf.pages[1].Resources.XObject.A.objgen)
+    def test_differences(self):
+        changed=self.file('Replace text',text='PRIVATE CODE',replacement='Revised')
+        out=self.file('Visual report',[self.path,changed])
+        self.assertEqual(len(PdfReader(out).pages),4)
+        with pdfium.PdfDocument(out) as doc:
+            image=render(doc,0,96)[0]
+            self.assertTrue(any(r>180 and g<80 for r,g,b in image.crop((0,0,500,180)).get_flattened_data()))
+    def test_positioned_text(self):
+        with q.open(self.path,allow_overwriting_input=True) as pdf:
+            pdf.pages[0].Contents=pdf.make_stream(b'BT /F1 12 Tf 12 120 Td [(Exam)(ple)] TJ ET')
+            pdf.save(self.path)
+        out=self.file('Replace text',text='Example',replacement='Replaced')
+        self.assertIn('Replaced',PdfReader(out).pages[0].extract_text())
+    def test_protected_directory(self):
+        for path in [os.environ['WINDIR'],os.environ['ProgramFiles'],'//example.invalid/path']:
+            with self.assertRaises(ValueError):self.file('Rotate',folder=path)
     def test_limits(self):
         for spec in ['0','2-1','4-5','1,','1-1000000000']:
             with self.assertRaises(ValueError):selection(spec,4)
@@ -118,3 +196,4 @@ class Checks(unittest.TestCase):
         pdf.save(self.path)
         self.assertEqual(len(PdfReader(self.file('Extract',range='999-1000')).pages),2)
 if __name__=='__main__':unittest.main()
+

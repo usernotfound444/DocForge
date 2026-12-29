@@ -11,26 +11,52 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { base, clamp, file, Mark, pdf } from "./model";
+import { base, clamp, file, Mark, pdf, movePage, orderFor } from "./model";
 lib.GlobalWorkerOptions.workerSrc = worker;
+function corners(
+  view: { convertToViewportPoint: (x: number, y: number) => number[] },
+  [x, y, r, t]: number[],
+) {
+  return [
+    ...view.convertToViewportPoint(x, y),
+    ...view.convertToViewportPoint(r, t),
+  ];
+}
 type Doc = lib.PDFDocumentProxy;
 export const bytes = (path: string) => invoke<ArrayBuffer>("read", { path });
-function useDoc(path: string, password: string) {
+function useDoc(
+  path: string,
+  password: string,
+  onDigest?: (d: string, b: number) => void,
+) {
   const [doc, set] = useState<Doc>(),
     [err, error] = useState("");
   useEffect(() => {
     set(undefined);
+    onDigest?.("", 0);
     error("");
     if (!pdf(path)) return;
     let gone = false,
       task: lib.PDFDocumentLoadingTask;
     bytes(path)
-      .then((data) => {
+      .then(async (data) => {
         if (gone) return;
+        if (onDigest) {
+          const sum = await crypto.subtle.digest("SHA-256", data);
+          if (gone) return;
+          onDigest(
+            Array.from(new Uint8Array(sum), (b) =>
+              b.toString(16).padStart(2, "0"),
+            ).join(""),
+            data.byteLength,
+          );
+        }
         task = lib.getDocument({
           data,
           password,
           enableXfa: false,
+          cMapUrl: new URL("/cmaps/", window.location.href).href,
+          cMapPacked: true,
           stopAtErrors: true,
           maxImageSize: 32000000,
           useSystemFonts: true,
@@ -38,7 +64,14 @@ function useDoc(path: string, password: string) {
         return task.promise;
       })
       .then((d) => {
-        if (!gone && d) set(d);
+        if (!gone && d) {
+          if (d.numPages > 10000) {
+            task.destroy();
+            error("Viewer limit is 10,000 pages");
+            return;
+          }
+          set(d);
+        }
       })
       .catch((e) => {
         if (!gone) error(String(e));
@@ -160,7 +193,7 @@ function Sheet({
               el.style.background = "#fbbf2480";
           });
         const perms = await doc.getPermissions();
-        if (perms && !perms.includes(lib.PermissionFlag.COPY))
+        if (perms && !perms.has(lib.PermissionFlag.COPY))
           l.style.userSelect = "none";
         const annotations = await p.getAnnotations();
         if (!dead)
@@ -169,7 +202,7 @@ function Sheet({
               .filter((a) => a.dest || a.url || a.subtype === "Text")
               .map((a) => ({
                 ...a,
-                box: v.convertToViewportRectangle(a.rect),
+                box: corners(v, a.rect),
               })),
           );
       })
@@ -370,7 +403,9 @@ export function Viewer({
   active,
   history,
   onCount,
+  onDigest,
   reorder,
+  range,
 }: {
   path: string;
   other?: string;
@@ -380,10 +415,12 @@ export function Viewer({
   style: typeof base;
   active: boolean;
   history: boolean;
+  onDigest: (d: string, b: number) => void;
   onCount: (n: number) => void;
+  range: string;
   reorder: (s: string) => void;
 }) {
-  const { doc, err } = useDoc(path, password),
+  const { doc, err } = useDoc(path, password, onDigest),
     second = useDoc(other, password);
   const [n, set] = useState(1),
     [zoom, Z] = useState(1),
@@ -396,7 +433,21 @@ export function Viewer({
     [width, W] = useState(480),
     [fit, F] = useState(false),
     [hits, H] = useState<number[]>([]),
+    [reading, setReading] = useState(false),
     [busy, S] = useState(false);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && reading)
+        getCurrentWindow()
+          .setFullscreen(false)
+          .then(() => setReading(false));
+    }
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      if (reading) getCurrentWindow().setFullscreen(false);
+    };
+  }, [reading]);
   const body = useRef<HTMLDivElement>(null),
     side = useRef<HTMLDivElement>(null);
   const drag = useRef<number>(0);
@@ -461,6 +512,7 @@ export function Viewer({
         ?.querySelector('[data-page="' + v + '"]')
         ?.scrollIntoView({ block: "start" });
   }
+  const sequence = orderFor(range, count);
   const pages = Array.from({ length: count }, (_, i) => i + 1),
     pair = !!other || mode === "Pair";
   const w = Math.max(
@@ -498,7 +550,7 @@ export function Viewer({
           const [a, b, c, d, x, y] = item.transform;
           if (page.rotate || b || c || a <= 0 || d <= 0)
             throw Error("Use manual rectangles on rotated or transformed text");
-          const bounds = view.convertToViewportRectangle([
+          const bounds = corners(view, [
             x - 3,
             y - item.height * 0.4 - 2,
             x + item.width + 3,
@@ -540,13 +592,16 @@ export function Viewer({
     document.body.appendChild(target);
     try {
       const perms = await doc.getPermissions();
-      if (perms && !perms.includes(lib.PermissionFlag.PRINT))
+      if (perms && !perms.has(lib.PermissionFlag.PRINT))
         throw Error("Printing restricted");
+      let totalPixels = 0;
       if (count > 40) throw Error("Extract up to 40 pages first");
       for (const i of pages) {
         const p = await doc.getPage(i);
         const v = p.getViewport({ scale: 1.5 });
-        if (v.width * v.height > 4000000) throw Error("Print page too large");
+        totalPixels += v.width * v.height;
+        if (totalPixels > 64000000 || v.width * v.height > 4000000)
+          throw Error("Print page too large");
         const c = document.createElement("canvas");
         c.width = v.width;
         c.height = v.height;
@@ -562,7 +617,7 @@ export function Viewer({
     }
   }
   return (
-    <div className="viewer">
+    <div className={reading ? "viewer reading" : "viewer"}>
       <div className="tools">
         <button title="Sidebar" onClick={() => B(!bar)}>
           <PanelLeft />
@@ -638,7 +693,8 @@ export function Viewer({
           title="Toggle fullscreen"
           onClick={async () => {
             const win = getCurrentWindow();
-            await win.setFullscreen(!(await win.isFullscreen()));
+            await win.setFullscreen(!reading);
+            setReading(!reading);
           }}
         >
           <Maximize />
@@ -658,34 +714,36 @@ export function Viewer({
             </select>
             {tab === "Contents"
               ? toc(outline)
-              : (tab === "Pages" ? pages : books).map((i) => (
+              : (tab === "Pages" ? sequence : books).map((i) => (
                   <button
                     key={i}
-                    onPointerDown={() => (drag.current = i)}
+                    onPointerDown={() => {
+                      if (tab === "Pages") drag.current = i;
+                    }}
                     onPointerUp={() => {
-                      if (drag.current && drag.current !== i) {
-                        const a = pages.slice();
-                        a.splice(drag.current - 1, 1);
-                        a.splice(i - 1, 0, drag.current);
-                        reorder(a.join(","));
-                      }
+                      const from = drag.current;
                       drag.current = 0;
+                      if (from && from !== i && tab === "Pages")
+                        reorder(movePage(sequence, from, i).join(","));
                     }}
-                    draggable={false}
-                    onDragStart={(e) =>
-                      e.dataTransfer.setData("text/plain", String(i))
-                    }
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const from = +e.dataTransfer.getData("text/plain");
-                      if (pages.includes(from)) {
-                        const a = pages.slice();
-                        a.splice(from - 1, 1);
-                        a.splice(i - 1, 0, from);
-                        reorder(a.join(","));
+                    onPointerCancel={() => (drag.current = 0)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.altKey &&
+                        tab === "Pages" &&
+                        ["ArrowUp", "ArrowDown"].includes(e.key)
+                      ) {
+                        e.preventDefault();
+                        const target =
+                          sequence[
+                            sequence.indexOf(i) + (e.key === "ArrowUp" ? -1 : 1)
+                          ];
+                        if (target)
+                          reorder(movePage(sequence, i, target).join(","));
                       }
                     }}
+                    title="Drag or Alt + Up/Down to reorder"
+                    draggable={false}
                     aria-current={n === i}
                     onClick={() => go(i)}
                   >

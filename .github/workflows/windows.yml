@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - uses: actions/setup-python@v5
         with:
@@ -36,4 +36,27 @@ jobs:
           . .venv/Scripts/Activate.ps1
           ./package-worker.ps1
       - run: npm run tauri -- build --bundles nsis
+      - name: Install, test packaged engine and uninstall
+        run: |
+          $installer = Get-Item src-tauri/target/release/bundle/nsis/*x64-setup.exe
+          $dir = "$env:LOCALAPPDATA\DocForge"
+          if ((Start-Process $installer.FullName -WindowStyle Hidden -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw 'Install failed' }
+          .venv/Scripts/python.exe benchmark.py "$dir\engine\forge\forge.exe"
+          if ($LASTEXITCODE) { throw 'Benchmark failed' }
+          .venv/Scripts/python.exe test_installed.py
+          if ($LASTEXITCODE) { throw 'Engine failed' }
+          if ((Start-Process "$dir\uninstall.exe" -WindowStyle Hidden -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw 'Uninstall failed' }
+          Start-Sleep -Seconds 5
+          if (Test-Path "$dir\docforge.exe") { throw 'Application remains' }
+  office:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt
+      - run: choco install libreoffice-fresh -y --no-progress
+      - run: python test_office.py
 

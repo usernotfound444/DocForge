@@ -69,7 +69,7 @@ def main(exe):
     job('Excel')
     job('PowerPoint')
     job('Create field',fieldType='Checkbox',text='Agree',style=dict(x=.1,y=.6,w=.1,h=.1))
-    job('Redact',marks=[dict(kind='Redact',x=0,y=.1,w=1,h=.16,page=1)])
+    job('Redact',digest=original.hex(),marks=[dict(kind='Redact',x=0,y=.1,w=1,h=.16,page=1)])
     with ThreadPoolExecutor(2) as pool:
         outputs=list(pool.map(job,['Rotate','Rotate']))
     assert len(set(outputs))==2 and all(PdfReader(f).pages[0].rotation==90 for f in outputs)

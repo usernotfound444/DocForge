@@ -2,6 +2,7 @@
 import sys, json, re, os, io, time, uuid, difflib, math, datetime, hashlib
 from pathlib import Path
 import pikepdf as q
+import pdfops
 from office import TextOnly,office
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps, ImageDraw, ImageFilter, ImageChops, ImageSequence
@@ -52,8 +53,8 @@ def pixels(im,rect):
     require(w>0 and h>0 and x>=0 and y>=0 and x+w<=1.00001 and y+h<=1.00001,'Rectangle outside page')
     return (int(x*im.width),int(y*im.height),min(im.width,math.ceil((x+w)*im.width)),min(im.height,math.ceil((y+h)*im.height)))
 
-def redaction(doc,marks,path,dpi):
-    require(marks and all(m['kind']=='Redact' and 1<=m['page']<=len(doc) for m in marks),'Select redaction regions first')
+def redaction(doc,marks,path,dpi,sanitize=False):
+    require((marks or sanitize) and all(m['kind']=='Redact' and 1<=m['page']<=len(doc) for m in marks),'Select redaction regions first')
     new=q.Pdf.new()
     hashes=[]
     for i in range(len(doc)):
@@ -153,17 +154,20 @@ def raster(out,frames,j,notes):
         c.showPage()
     c.save()
 
-def overlays(pdf,marks):
+def overlays(pdf,marks,design=None):
     for m in marks:
         page=pdf.pages[m['page']-1]
-        require(page.rotation==0 and list(page.cropbox)==list(page.mediabox) and list(page.mediabox)[:2]==[0,0],'Use unrotated pages without cropping for overlays')
-        W,H=map(float,page.mediabox[2:])
+        if page.rotation: page.flatten_rotation()
+        l,b,r,t=map(float,page.cropbox)
+        W,H=r-l,t-b
+        require(0<=m['x']<1 and 0<=m['y']<1 and m['w']>0 and m['h']>0 and m['x']+m['w']<=1.000001 and m['y']+m['h']<=1.000001,'Invalid object bounds')
+        require(0<=m.get('alpha',1)<=1 and 1<=m.get('size',16)<=512,'Check opacity or font size')
         x,y,w,h=m['x']*W,(1-m['y']-m['h'])*H,m['w']*W,m['h']*H
         kind=m['kind']
         text=m.get('text','')
         if kind=='Note':
             if '/Annots' not in page: page.Annots=q.Array()
-            page.Annots.append(pdf.make_indirect(q.Dictionary(Type=q.Name.Annot,Subtype=q.Name.Text,Rect=[x,y,x+w,y+h],Contents=text,T='DocForge',NM='DocForge-'+uuid.uuid4().hex)))
+            page.Annots.append(pdf.make_indirect(q.Dictionary(Type=q.Name.Annot,Subtype=q.Name.Text,Rect=[l+x,b+y,l+x+w,b+y+h],Contents=text,T='DocForge',NM='DocForge-'+uuid.uuid4().hex)))
             continue
         buf=io.BytesIO()
         c=Canvas(buf,pagesize=(W,H))
@@ -176,7 +180,10 @@ def overlays(pdf,marks):
         c.translate(x+w/2,y+h/2)
         c.rotate(m.get('angle',0))
         c.translate(-w/2,-h/2)
-        if kind=='Image': c.drawImage(m['image'],0,0,w,h,mask='auto')
+        if kind=='Image':
+            with Image.open(m['image']) as picture:
+                c.drawImage(ImageReader(picture.copy()),0,0,w,h,mask='auto')
+        elif kind=='Fill color': c.rect(0,0,w,h,stroke=0,fill=1)
         elif kind=='Box': c.rect(0,0,w,h)
         elif kind=='Highlight': c.rect(0,0,w,h,stroke=0,fill=1)
         elif kind=='Ink':
@@ -199,7 +206,9 @@ def overlays(pdf,marks):
         c.showPage()
         c.save()
         with q.open(io.BytesIO(buf.getvalue())) as layer:
-            page.add_overlay(layer.pages[0])
+            place=page.add_underlay if design=='Background' else page.add_overlay
+            tag=place(layer.pages[0],q.Rectangle(l,b,r,t))
+            if design: page.Resources.XObject[tag].DocForgeDesign=q.String(design)
 
 def fields(pdf,values):
     require('/AcroForm' in pdf.Root and '/XFA' not in pdf.Root.AcroForm,'Requires standard AcroForm')
@@ -208,6 +217,7 @@ def fields(pdf,values):
         name=str(f.get('/T',''))
         if name not in values: continue
         v=str(values[name])
+        pdfops.validate_field(f,v)
         if f.FT==q.Name.Btn:
             buttons=f.get('/Kids',[f])
             require(any('/'+v in b.AP.N for b in buttons),'Use a valid button state')
@@ -233,9 +243,10 @@ def edit_strings(pdf,ids,old,new):
             if str(op.operator)=='Tf':
                 f=page.Resources.Font[op.operands[0]]
                 supported=str(f.Subtype)=='/Type1' and str(f.get('/Encoding','')) in ('/WinAnsiEncoding','/StandardEncoding','') and str(f.BaseFont) in ['/Helvetica','/Times-Roman','/Courier']
-            if supported and str(op.operator)=='Tj' and bytes(op.operands[0])==old.encode():
-                op=q.ContentStreamInstruction([q.String(new)],q.Operator('Tj'))
-                count+=1
+            if supported:
+                replacement=pdfops.edit_run(op,old.encode(),new)
+                count+=int(op is not replacement)
+                op=replacement
             ops.append(op)
         page.Contents=pdf.make_stream(q.unparse_content_stream(ops))
     require(count,'No supported exact text run found')
@@ -249,7 +260,37 @@ def frames(paths):
                 rgb.paste(a,mask=a.getchannel('A'))
                 yield rgb,(rgb.width*.48,rgb.height*.48)
 
+def preview(j):
+    """Process a private, temporary output and return one bounded page for review."""
+    import base64,tempfile
+    allowed={'Edit','Replace text','Replace image','Merge','Split','Extract','Delete',
+             'Duplicate','Reverse','Rotate','Blank','Insert','Replace pages','Remove blanks',
+             'Crop','Resize','Two up','Booklet','Compress','Watermark','Background',
+             'Remove design','Redact','Sanitize','Visual report','Flatten','Fill','Create field',
+             'Edit field','Images to PDF','Text to PDF','HTML to PDF','OCR'}
+    require(j['op'] in allowed,'Preview unavailable')
+    index=int(j['preview'])
+    with tempfile.TemporaryDirectory(prefix='DocForge-preview-') as directory:
+        report=run(j|dict(folder=directory,name='Preview',preview=0))
+        paths=report['paths']
+        total=0
+        data=None
+        for path in paths:
+            with pdfium.PdfDocument(path) as doc:
+                if total<index<=total+len(doc):
+                    page=doc[index-total-1]
+                    dpi=min(144,1000*72/max(page.get_size()))
+                    page.close()
+                    image,_=render(doc,index-total-1,dpi)
+                    buffer=io.BytesIO()
+                    image.save(buffer,'PNG')
+                    data=base64.b64encode(buffer.getvalue()).decode('ascii')
+                total+=len(doc)
+        require(data is not None,'Preview page out of range')
+        return dict(image=data,count=total,index=index,before=report['before'],after=report['after'])
+
 def run(j):
+    if j.get('preview'):return preview(j)
     start=time.monotonic()
     require(os.name=='nt','Windows required for non-replacing rename')
     paths=list(map(Path,j['paths']))
@@ -258,7 +299,13 @@ def run(j):
     pw=j.get('password','')
     notes=[]
     outputs=[]
-    target=Path(j.get('folder') or first.parent).resolve()
+    directory=Path(j.get('folder') or first.parent)
+    require(re.match(r'^[A-Za-z]:[\\/]',str(directory)) and ':' not in str(directory)[2:],'Select a local drive folder')
+    target=directory.resolve()
+    for protected in ('WINDIR','ProgramFiles','ProgramFiles(x86)','ProgramData'):
+        if os.environ.get(protected):
+            require(not target.is_relative_to(Path(os.environ[protected]).resolve()),'Choose an unprotected export folder')
+    require(not target.is_relative_to(ROOT.resolve()),'Cannot write into engine folder')
     require(str(target)[1:3]==':\\' and target.is_dir() and not target.is_relative_to(Path(os.environ['WINDIR']).resolve()),'Choose a writable export folder')
     name=j.get('name') or '{file} - {tool}'
     name=name.replace('{file}',first.stem).replace('{tool}',op)
@@ -267,13 +314,22 @@ def run(j):
     def emit(ext,write,label='',password=''):
         require(re.fullmatch('[a-z0-9]+',ext),'Invalid extension')
         tmp=target/('.docforge-'+uuid.uuid4().hex+'.tmp')
+        with tmp.open('xb'): pass
         try:
-            with tmp.open('xb'): pass
             write(tmp)
             require(tmp.stat().st_size>0,'Empty output')
             if ext=='pdf':
                 with q.open(tmp,password=password,attempt_recovery=False) as check:
                     require(len(check.pages)>0 and not check.check_pdf_syntax(),'PDF validation failed')
+            elif ext in ('png','jpeg','webp','tiff'):
+                with Image.open(tmp) as image:
+                    require(image.format==ext.upper(),'Image format mismatch')
+                    image.verify()
+            elif ext in ('docx','xlsx','pptx'):
+                import zipfile
+                with zipfile.ZipFile(tmp) as z:
+                    require('[Content_Types].xml' in z.namelist() and z.testzip() is None,'Office output validation failed')
+            with tmp.open('r+b') as handle: os.fsync(handle.fileno())
             for k in range(10000):
                 dest=target/(name+label+(f' ({k})' if k else '')+'.'+ext)
                 try:
@@ -285,7 +341,7 @@ def run(j):
         finally: tmp.unlink(missing_ok=True)
     dpi=int(j.get('dpi',144))
     require(36<=dpi<=600,'DPI must be 36–600')
-    if op in ['Edit','Watermark','Replace image']:
+    if op in ['Edit','Watermark','Background','Replace image']:
         for mark in j.get('marks',[])+[j.get('style',{})]:
             if mark.get('image'):
                 path=Path(mark['image'])
@@ -355,7 +411,10 @@ def run(j):
             ids=selection(j.get('range',''),n)
             def output(doc=pdf,label='',enc=False):
                 emit('pdf',lambda path:savepdf(doc,path,enc),label,enc.user if enc else '')
-            if op=='Export fields':
+            if op=='Compress' and j.get('mode') in ['Lossless','Images only']:
+                notes.append(pdfops.optimize(pdf,dpi,j.get('quality',75),j['mode']=='Images only'))
+                output()
+            elif op=='Export fields':
                 data={str(f.T):str(f.get('/V','')).lstrip('/') for f in pdf.Root.AcroForm.Fields if f.get('/FT')!=q.Name.Sig and '/T' in f}
                 emit('json',lambda path:path.write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf8'))
             elif op=='Inspect':
@@ -373,12 +432,27 @@ def run(j):
                     for k,obj in enumerate(pages[i].get_images().values()):
                         emit('png',lambda path:q.PdfImage(obj).as_pil_image().save(path,'PNG'),f' {i+1}-{k+1}')
                 require(outputs,'No direct page images found')
-            elif op in ['OCR','Redact','Page images','Word','Excel','PowerPoint','Extract text','Compare','Remove blanks'] or (op=='Compress' and j.get('mode')!='Lossless'):
-                with pdfium.PdfDocument(first,password=pw) as doc:
+            elif op in ['OCR','Redact','Sanitize','Visual report','Page images','Word','Excel','PowerPoint','Extract text','Compare','Remove blanks'] or (op=='Compress' and j.get('mode')!='Lossless'):
+                data=first
+                if op=='Redact' and j.get('digest'):
+                    data=first.read_bytes()
+                    require(hashlib.sha256(data).hexdigest()==j['digest'],'Source changed since preview. Reopen it and review all masks.')
+                with pdfium.PdfDocument(data,password=pw) as doc:
                     def pictures():
                         for i in ids: yield render(doc,i,dpi)
                     def read(d,i): return d[i].get_textpage().get_text_bounded()
-                    if op=='Redact': emit('pdf',lambda path:redaction(doc,j['marks'],path,dpi))
+                    if op=='Sanitize': emit('pdf',lambda path:redaction(doc,[],path,dpi,True))
+                    elif op=='Redact': emit('pdf',lambda path:redaction(doc,j['marks'],path,dpi))
+                    elif op=='Visual report':
+                        require(len(paths)==2,'Open exactly two PDFs')
+                        with source(paths[1],pw),pdfium.PdfDocument(paths[1],password=pw) as other:
+                            def comparison():
+                                for i in range(max(n,len(other))):
+                                    a=render(doc,i,96)[0] if i<n else Image.new('RGB',(1,1))
+                                    b=render(other,i,96)[0] if i<len(other) else Image.new('RGB',(1,1))
+                                    im=pdfops.diff_image(a,b)
+                                    yield im,(im.width*.75,im.height*.75)
+                            emit('pdf',lambda path:raster(path,comparison(),j,notes))
                     elif op in ['Compress','OCR']: emit('pdf',lambda path:raster(path,pictures(),j,notes))
                     elif op=='Remove blanks':
                         for i in reversed(sorted(set(ids))):
@@ -459,7 +533,8 @@ def run(j):
                         with source(path,pw) as extra:
                             for page in extra.pages: pages.insert(at,page);at+=1
                 elif op in ['Extract','Reverse','Delete','Duplicate']:
-                    order={'Extract':ids,'Reverse':list(reversed(range(n))),'Delete':[i for i in range(n) if i not in set(ids)],'Duplicate':[i for i in range(n) for _ in range(1+int(i in set(ids)))]}[op]
+                    selected_ids=set(ids)
+                    order={'Extract':ids,'Reverse':list(reversed(range(n))),'Delete':[i for i in range(n) if i not in selected_ids],'Duplicate':[i for i in range(n) for _ in range(1+int(i in selected_ids))]}[op]
                     require(order,'Cannot delete all pages')
                     selected=[pages[i] for i in order]
                     del pages[:]
@@ -478,8 +553,10 @@ def run(j):
                         pages[i].CropBox=q.Array([l+m,b+m,r-m,t-m])
                 elif op=='Edit': overlays(pdf,j['marks'])
                 elif op=='Replace text': edit_strings(pdf,ids,j['text'],j['replacement'])
-                elif op=='Watermark':
-                    overlays(pdf,[dict(j['style'],page=i+1,text=j['text'].replace('{page}',str(i+1)).replace('{pages}',str(n)).replace('{date}',datetime.date.today().isoformat())) for i in ids])
+                elif op in ['Watermark','Background']:
+                    overlays(pdf,[dict(j['style'],page=i+1,text=j['text'].replace('{page}',str(i+1)).replace('{pages}',str(n)).replace('{date}',datetime.date.today().isoformat())) for i in ids],op)
+                elif op=='Remove design': pdfops.remove_design(pdf,ids)
+                elif op=='Edit field': pdfops.edit_field(pdf,j['text'],j['replacement'],j['change'])
                 elif op=='Replace image':
                     page=pages[ids[0]]
                     images=page.get_images()
@@ -526,6 +603,7 @@ def run(j):
                         temp=template.Fields[0]
                         if '/P' in temp: del temp.P
                         field=pdf.copy_foreign(temp)
+                        if kind=='Date': field.DocForgeDate=True; field.MaxLen=10
                         if kind=='Signature':
                             field.FT=q.Name.Sig
                             for k in ['/V','/DV','/MaxLen']:
@@ -571,6 +649,8 @@ if __name__=='__main__':
     try:
         memory_limit()
         request=json.loads(sys.stdin.buffer.read(16000000))
+        if request.get('op')=='Redact':
+            require(re.fullmatch('[0-9a-f]{64}',request.get('digest','')),'Open the source and wait for it to finish loading before redacting')
         result=run(request)
     except Exception as e: result={'error':str(e)[:500] or type(e).__name__}
     print(json.dumps(result),flush=True)

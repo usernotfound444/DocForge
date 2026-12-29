@@ -796,3 +796,42 @@ progress {
     padding-bottom: 15px;
   }
 }
+
+.viewer.reading {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background: var(--panel);
+}
+.thumbs button {
+  user-select: none;
+}
+.thumbs .sheet {
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  button[aria-current="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+.proof {
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  max-width: 92vw;
+}
+.proof::backdrop {
+  background: #111425aa;
+}
+.proof img {
+  display: block;
+  max-height: 73vh;
+  max-width: 80vw;
+  margin: 10px auto;
+  box-shadow: 0 3px 12px #17123b22;
+}
+.proof .row {
+  justify-content: space-between;
+}

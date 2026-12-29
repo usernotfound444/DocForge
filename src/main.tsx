@@ -100,6 +100,7 @@ const init = {
   replacement: "",
   lang: "eng",
   fieldType: "Text",
+  change: "Rename",
   deskew: false,
   cert: "",
   secret: "",
@@ -163,6 +164,14 @@ function App() {
   const stop = useRef(false),
     pause = useRef(false),
     input = useRef<HTMLInputElement>(null);
+  const [source, setSource] = useState({ digest: "", bytes: 0 });
+  const [proof, setProof] = useState<{
+    image: string;
+    count: number;
+    index: number;
+    before: number;
+    after: number;
+  }>();
   const [undo, W] = useState<Mark[][]>([[]]),
     [redo, Z] = useState<Mark[][]>([]);
   const marks = undo.at(-1)!,
@@ -204,6 +213,9 @@ function App() {
       ...base,
       kind: o === "Redact" ? "Redact" : "Text",
       text: o === "Edit" ? "Your text" : "",
+      ...(o === "Background"
+        ? { kind: "Fill color", x: 0, y: 0, w: 1, h: 1, color: "#e8eaff" }
+        : {}),
       ...(o === "Watermark"
         ? {
             alpha: 0.36,
@@ -332,28 +344,88 @@ function App() {
   }, [count, path]);
   const multi = [
     "Compare",
+    "Visual report",
     "Merge",
     "Insert",
     "Replace pages",
     "Images to PDF",
   ].includes(op);
+  const canPreview =
+    (!batch &&
+      [1, 2, 5, 6, 8].includes(section) &&
+      ![
+        "Inspect",
+        "Sign with certificate",
+        "Validate signatures",
+        "Compare",
+        "Clear notes",
+        "Protect",
+        "Unlock",
+        "Strip metadata",
+        "Attachment",
+      ].includes(op)) ||
+    (["Images to PDF", "Text to PDF", "HTML to PDF", "OCR"].includes(op) &&
+      !batch);
+  function payload(paths: string[]) {
+    return {
+      ...cfg,
+      op,
+      paths,
+      marks,
+      style,
+      folder,
+      digest: source.digest,
+      text: op === "Save text" ? review : cfg.text,
+      secret: op === "Sign with certificate" ? cfg.secret : "",
+      cert: op === "Sign with certificate" ? cfg.cert : "",
+      user: op === "Protect" ? cfg.user : "",
+      owner: op === "Protect" ? cfg.owner : "",
+    };
+  }
+  async function preview(index: number) {
+    S(true);
+    G([]);
+    try {
+      const out = await invoke<NonNullable<typeof proof> & { error?: string }>(
+        "process",
+        {
+          job: {
+            ...payload(multi ? files : [path]),
+            folder: "",
+            preview: index,
+          },
+        },
+      );
+      if (out.error) throw Error(out.error);
+      setProof(out);
+    } catch (e) {
+      G([String(e)]);
+      setProof(undefined);
+    } finally {
+      S(false);
+    }
+  }
   async function run(only?: string[]) {
     if ((!path && op !== "Scan page") || busy) return;
+    if (section === 8 && files.length !== 2) {
+      G(["Open exactly two PDFs before comparing."]);
+      return;
+    }
+    if (
+      op === "Sanitize" &&
+      !(await confirm(
+        "Discard interactive features and create a raster-only copy?",
+      ))
+    )
+      return;
+    if (op === "Redact" && !marks.length) {
+      G(["Draw at least one mask before exporting."]);
+      return;
+    }
     if (op === "Scan page" && !folder) {
       G(["Choose a destination folder first."]);
       return;
     }
-    if (
-      op === "Sign with certificate" &&
-      !(await confirm(
-        "Sign " +
-          file(path) +
-          " with your authorized certificate " +
-          file(cfg.cert) +
-          "?",
-      ))
-    )
-      return;
     if (
       op === "Office to PDF" &&
       !(await confirm(
@@ -426,15 +498,7 @@ function App() {
       async (paths) => {
         try {
           const result = await invoke<Result>("process", {
-            job: {
-              ...cfg,
-              op,
-              paths,
-              marks,
-              style,
-              folder,
-              text: op === "Save text" ? review : cfg.text,
-            },
+            job: payload(paths),
           });
           if (result.error) throw Error(result.error);
           ok++;
@@ -691,6 +755,46 @@ function App() {
           <span>Local processing</span>
         </div>
       </aside>
+      {proof && (
+        <dialog
+          className="proof"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => setProof(undefined)}
+        >
+          <div className="row">
+            <b>Output preview</b>
+            <span>
+              {size(proof.before)} → {size(proof.after)}
+            </span>
+            <button onClick={() => setProof(undefined)} disabled={busy}>
+              Close
+            </button>
+          </div>
+          <img
+            alt="Rendered export page"
+            src={"data:image/png;base64," + proof.image}
+          />
+          <div className="row">
+            <button
+              disabled={busy || proof.index <= 1}
+              onClick={() => preview(proof.index - 1)}
+            >
+              Previous
+            </button>
+            <span>
+              {busy ? "Rendering…" : proof.index + " / " + proof.count}
+            </span>
+            <button
+              disabled={busy || proof.index >= proof.count}
+              onClick={() => preview(proof.index + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </dialog>
+      )}
       <main>
         <header>
           <button title="Toggle navigation" onClick={() => B(!collapsed)}>
@@ -969,7 +1073,7 @@ function App() {
                 Select folder
               </button>
               <button onClick={() => Y("")}>Reset</button>
-              <h2>DocForge 1.0.0 · Prerelease</h2>
+              <h2>DocForge 1.1.0</h2>
               <p>Chandan Labs · B D Chandan Behera</p>
               <p>
                 Ctrl O opens files. Ctrl K finds tools. Double-check output
@@ -1022,7 +1126,9 @@ function App() {
                     !busy
                   }
                   update={change}
-                  other={compare || (op === "Compare" ? files[1] : "")}
+                  other={compare || (section === 8 ? files[1] : "")}
+                  range={op === "Extract" ? cfg.range : ""}
+                  onDigest={(digest, bytes) => setSource({ digest, bytes })}
                   onCount={N}
                   reorder={(range) => {
                     if (!busy && !marks.length) {
@@ -1061,9 +1167,7 @@ function App() {
                   {(multi || batch) && (
                     <p>
                       <b>{files.length} files</b> ·{" "}
-                      {op === "Compare"
-                        ? "First two tabs"
-                        : "All tabs in order"}
+                      {section === 8 ? "First two tabs" : "All tabs in order"}
                     </p>
                   )}
                   {(([
@@ -1094,6 +1198,8 @@ function App() {
                     "Booklet",
                     "Remove blanks",
                     "Watermark",
+                    "Background",
+                    "Remove design",
                     "Page images",
                     "Extract images",
                     "Word",
@@ -1119,14 +1225,19 @@ function App() {
                   {op === "Compress" &&
                     field("mode", "Compression", [
                       "Lossless",
+                      "Images only",
                       "Low",
                       "Balanced",
                       "High",
                       "Custom",
                     ])}
-                  {["OCR", "Redact", "PowerPoint", "Page images"].includes(
-                    op,
-                  ) && field("dpi", "Render DPI")}
+                  {[
+                    "OCR",
+                    "Redact",
+                    "Sanitize",
+                    "PowerPoint",
+                    "Page images",
+                  ].includes(op) && field("dpi", "Render DPI")}
                   {op === "Compress" && cfg.mode !== "Lossless" && (
                     <div className="row">
                       {field("dpi", "DPI")}
@@ -1183,11 +1294,26 @@ function App() {
                     </button>
                   )}
                   {op === "Replace text" && field("replacement", "Replacement")}
+                  {op === "Edit field" && (
+                    <>
+                      {field("text", "Current field name")}
+                      {field("change", "Change", [
+                        "Rename",
+                        "Require",
+                        "Optional",
+                        "Read only",
+                        "Editable",
+                      ])}
+                      {cfg.change === "Rename" &&
+                        field("replacement", "New field name")}
+                    </>
+                  )}
                   {op === "Create field" && (
                     <>
                       {field("text", "Field name")}
                       {field("fieldType", "Type", [
                         "Text",
+                        "Date",
                         "Checkbox",
                         "Dropdown",
                         "Signature",
@@ -1276,9 +1402,11 @@ function App() {
                       "Signature",
                       "Stamp",
                     ])}
+                  {op === "Background" &&
+                    prop("kind", "Type", ["Fill color", "Text", "Image"])}
                   {op === "Watermark" &&
                     prop("kind", "Type", ["Text", "Image"])}
-                  {["Edit", "Watermark"].includes(op) &&
+                  {["Edit", "Watermark", "Background"].includes(op) &&
                     !["Select", "Move"].includes(style.kind) && (
                       <>
                         {style.kind === "Image" ? (
@@ -1304,7 +1432,7 @@ function App() {
                               style.kind,
                             ) && (
                               <>
-                                {op === "Watermark"
+                                {op !== "Edit"
                                   ? field("text", "Text")
                                   : prop("text", "Text")}
                                 {prop("font", "Font", [
@@ -1331,7 +1459,7 @@ function App() {
                           {prop("alpha", "Opacity")}
                           {prop("angle", "Rotation")}
                         </div>
-                        {op === "Watermark" && (
+                        {op !== "Edit" && (
                           <>
                             <div className="row">
                               {prop("x", "Left")}
@@ -1382,6 +1510,11 @@ function App() {
                       ))}
                     </>
                   )}
+                  {pdf(path) && source.bytes > 0 && (
+                    <p>
+                      {count} pages · {size(source.bytes)}
+                    </p>
+                  )}
                   {pdf(path) && (
                     <details open={op === "Unlock" || undefined}>
                       <summary>Encrypted source</summary>
@@ -1412,6 +1545,14 @@ function App() {
                       value={review}
                       onChange={(e) => V(e.target.value)}
                     />
+                  )}
+                  {canPreview && path && (
+                    <button
+                      style={{ width: "100%", marginTop: 10 }}
+                      onClick={() => preview(1)}
+                    >
+                      Preview output
+                    </button>
                   )}
                   <button
                     disabled={
@@ -1474,9 +1615,15 @@ function App() {
                       {res.paths.length > 0 && (
                         <p>
                           {size(res.before)} → {size(res.after)} ·{" "}
-                          {(100 - (res.after / res.before) * 100).toFixed(1)}%
-                          reduction
-                          {res.after > res.before ? " (larger file)" : ""}
+                          {res.before > 0 && (
+                            <>
+                              {Math.abs(
+                                100 - (res.after / res.before) * 100,
+                              ).toFixed(1)}
+                              %{" "}
+                              {res.after > res.before ? "larger" : "reduction"}
+                            </>
+                          )}
                         </p>
                       )}
                       {res.paths.map((p) => (
