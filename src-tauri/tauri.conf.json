@@ -1,0 +1,35 @@
+{
+  "productName": "DocForge",
+  "identifier": "com.chandanlabs.docforge",
+  "version": "1.0.0",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "DocForge",
+        "width": 1250,
+        "height": 800,
+        "minWidth": 920,
+        "minHeight": 620
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost blob: data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Chandan Labs",
+    "icon": ["icons/icon.ico"],
+    "resources": ["engine/"],
+    "windows": {
+      "nsis": { "installMode": "currentUser", "installerHooks": "hooks.nsh" }
+    }
+  }
+}

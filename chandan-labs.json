@@ -1,0 +1,17 @@
+{
+  "name": "DocForge",
+  "kind": "utility",
+  "category": "PDF & Document Management",
+  "description": "A local-first Windows PDF toolkit with editing, conversion, OCR, compression, redaction, and batch processing.",
+  "features": [
+    "PDF viewing and editing",
+    "Merge, split, rotate and compress",
+    "Image and document conversion",
+    "Offline OCR",
+    "Raster redaction and password protection",
+    "PDF forms and signature appearances",
+    "Batch processing"
+  ],
+  "limitations": "Unsigned prerelease. Requires x64 Visual C++ runtime and WebView2. Limited text editing, raster-only redaction and approximate Office exports. No certificate signing, validation or scanner driver integration.",
+  "screenshot": "docs/screenshots/overview.png"
+}

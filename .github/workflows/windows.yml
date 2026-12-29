@@ -1,0 +1,39 @@
+name: Windows x64
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: python -m venv .venv
+      - run: .venv/Scripts/python.exe -m pip install -r requirements.txt
+      - run: .venv/Scripts/python.exe prepare.py --models
+      - run: .venv/Scripts/python.exe test_worker.py
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo clippy --release --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - run: |
+          . .venv/Scripts/Activate.ps1
+          ./package-worker.ps1
+      - run: npm run tauri -- build --bundles nsis
+

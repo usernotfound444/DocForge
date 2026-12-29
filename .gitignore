@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+.venv/
+build/
+*.log
+*.spec
+src-tauri/engine/
+src-tauri/gen/
+__pycache__/
+.local/
+*.pdf
+*.exe
+*.env
+*.pfx
+*.key

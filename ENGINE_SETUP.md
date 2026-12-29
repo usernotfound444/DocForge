@@ -1,0 +1,7 @@
+# Local engines and prerequisites
+
+Install the [Microsoft Visual C++ v14 x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft. Setup is per user. It checks for msvcp140.dll and uses local runtime files for the two wheel-specific names. Repair or rerun setup after updating that runtime. WebView2 installation may require internet access if absent.
+
+The installer includes pikepdf/QPDF, PDFium, PDF.js, Tesseract and English (eng), Hindi (hin), Odia (ori) and orientation (osd) data. OCR can run offline. For extra languages, obtain the matching .traineddata from the official [tessdata_fast repository](https://github.com/tesseract-ocr/tessdata_fast), verify its provenance and put it in engine/tessdata under the installation directory. Enter its basename, for example fra, or join language codes with +. Additional packs are user-managed. OCR uses local Windows Arial or Nirmala UI for the invisible layer. Coverage, shaping and extraction for complex scripts need manual verification.
+
+No integration with LibreOffice, Office automation, device drivers, smart cards or certificate stores is shipped. Use your trusted authoring application to export Office or HTML input to PDF, or your scanner software to save a scan, before opening the result here. Do not run embedded scripts or attachments.
