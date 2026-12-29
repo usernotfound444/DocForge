@@ -119,14 +119,26 @@ def diff_image(left,right):
     base.paste('#df1747',(0,0,w,h),mask)
     return base
 
-def edit_run(op,old,new):
-    # Only plain TJ strings, never remove kerning or positional operands.
-    if str(op.operator)=='Tj':
-        if bytes(op.operands[0])==old:
-            return q.ContentStreamInstruction([q.String(new)],op.operator)
-    elif str(op.operator)=='TJ':
-        values=list(op.operands[0])
-        if values and all(isinstance(x,q.String) for x in values) and b''.join(map(bytes,values))==old:
-            return q.ContentStreamInstruction([q.Array([q.String(new)])],op.operator)
-    return op
+def edit_run(op,old,new,partial=False):
+    """Never remove numeric TJ adjustments or join strings across positioning changes."""
+    name=str(op.operator)
+    if name not in ('Tj','TJ',"'",'"'):
+        return op
+    operands=list(op.operands)
+    if name=='TJ':
+        values=list(operands[0])
+        if all(isinstance(x,q.String) for x in values):
+            values=[q.String(b''.join(map(bytes,values)))]
+    else:
+        values=[operands[-1]]
+    changed=False
+    for index,value in enumerate(values):
+        if not isinstance(value,q.String): continue
+        raw=bytes(value)
+        if raw==old or (partial and old in raw):
+            values[index]=q.String(raw.replace(old,new))
+            changed=True
+    if not changed: return op
+    operands[-1]=q.Array(values) if name=='TJ' else values[0]
+    return q.ContentStreamInstruction(operands,op.operator)
 

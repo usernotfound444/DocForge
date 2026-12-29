@@ -26,9 +26,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: python -m venv .venv
-      - run: .venv/Scripts/python.exe -m pip install -r requirements.txt
+      - run: .venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r windows-wheels.lock
       - run: .venv/Scripts/python.exe prepare.py --models
       - run: .venv/Scripts/python.exe test_worker.py
+      - run: .venv/Scripts/python.exe test_advanced.py
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --release --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
@@ -56,7 +57,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install --only-binary=:all: --require-hashes -r windows-wheels.lock
       - run: choco install libreoffice-fresh -y --no-progress
       - run: python test_office.py
 

@@ -1,6 +1,6 @@
 [package]
 name="docforge"
-version="1.1.0"
+version="1.2.0"
 edition="2021"
 authors= ["B D Chandan Behera"]
 description="Local document workspace"

@@ -40,6 +40,12 @@ def test():
     assert 'Annual' in PdfReader(recovered).pages[0].extract_text()
     print('Interrupted staging, original integrity and retry OK')
 
+    from test_advanced import fixture
+    full=root/'full.pdf'
+    fixture(full)
+    subset=call('Compress',[full],mode='Subset fonts')[0]
+    assert subset.stat().st_size < full.stat().st_size
+    print('Font subsetting and verification OK')
     src=Image.open('.local/scan.png').convert('RGB')
     sources=[]
     for fmt in ['PNG','JPEG','BMP','TIFF','WEBP']:

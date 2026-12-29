@@ -1,6 +1,7 @@
 altgraph==0.17.5
 charset-normalizer==3.5.3
 et_xmlfile==2.0.0
+fonttools==4.69.1
 lxml==6.2.1
 openpyxl==3.1.5
 packaging==26.4

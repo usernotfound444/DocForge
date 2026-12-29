@@ -102,6 +102,8 @@ const init = {
   fieldType: "Text",
   change: "Rename",
   deskew: false,
+  corners: "",
+  partial: false,
   cert: "",
   secret: "",
   trim: false,
@@ -1074,7 +1076,7 @@ function App() {
                 Select folder
               </button>
               <button onClick={() => Y("")}>Reset</button>
-              <h2>DocForge 1.1.0</h2>
+              <h2>DocForge 1.2.0</h2>
               <p>Chandan Labs · B D Chandan Behera</p>
               <p>
                 Ctrl O opens files. Ctrl K finds tools. Double-check output
@@ -1227,6 +1229,7 @@ function App() {
                     field("mode", "Compression", [
                       "Lossless",
                       "Images only",
+                      "Subset fonts",
                       "Low",
                       "Balanced",
                       "High",
@@ -1239,12 +1242,13 @@ function App() {
                     "PowerPoint",
                     "Page images",
                   ].includes(op) && field("dpi", "Render DPI")}
-                  {op === "Compress" && cfg.mode !== "Lossless" && (
-                    <div className="row">
-                      {field("dpi", "DPI")}
-                      {field("quality", "JPEG quality")}
-                    </div>
-                  )}
+                  {op === "Compress" &&
+                    !["Lossless", "Subset fonts"].includes(cfg.mode) && (
+                      <div className="row">
+                        {field("dpi", "DPI")}
+                        {field("quality", "JPEG quality")}
+                      </div>
+                    )}
                   {["Page images", "Image format"].includes(op) && (
                     <>
                       {field("format", "Format", [
@@ -1262,6 +1266,15 @@ function App() {
                     <>
                       {field("lang", "Language · eng, hin, ori or eng+hin")}
                       {field("auto", "Detect orientation")}
+                      {field(
+                        "corners",
+                        "Page corners % · clockwise from top left",
+                      )}
+                      <small>
+                        Optional x,y pairs, for example 5,4 95,8 98,96 2,94.
+                        Applies to every scan before deskew. Check the preview
+                        for clipped edges.
+                      </small>
                       {field("deskew", "Deskew ±5° (changes image)")}
                       {field("trim", "Trim white edges (changes image)")}
                       {field("enhance", "Grayscale & contrast")}
@@ -1294,7 +1307,12 @@ function App() {
                       Import JSON
                     </button>
                   )}
-                  {op === "Replace text" && field("replacement", "Replacement")}
+                  {op === "Replace text" && (
+                    <>
+                      {field("replacement", "Replacement")}
+                      {field("partial", "Match within text runs")}
+                    </>
+                  )}
                   {op === "Edit field" && (
                     <>
                       {field("text", "Current field name")}

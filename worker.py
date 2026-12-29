@@ -2,7 +2,7 @@
 import sys, json, re, os, io, time, uuid, difflib, math, datetime, hashlib
 from pathlib import Path
 import pikepdf as q
-import pdfops
+import pdfops, advanced
 from office import TextOnly,office
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps, ImageDraw, ImageFilter, ImageChops, ImageSequence
@@ -92,6 +92,7 @@ def scan(im,j):
     lang=j.get('lang','eng')
     require(re.fullmatch('[a-z_+]+',lang),'Invalid language')
     folder=str(ROOT/'tessdata')
+    if j.get('corners','').strip(): im=advanced.rectify(im,j['corners'])
     if j.get('deskew'):
         import statistics
         def score(angle):
@@ -135,7 +136,7 @@ def raster(out,frames,j,notes):
             im,text,conf,words=scan(im,j)
             notes.append(f'Confidence {conf}%\n{text}')
             if (w>h)!=(im.width>im.height): w,h=h,w
-            if j.get('trim') or j.get('deskew'): h=w*im.height/im.width
+            if j.get('trim') or j.get('deskew') or j.get('corners','').strip(): h=w*im.height/im.width
         c.setPageSize((w,h))
         data=im
         if j['op']=='Compress':
@@ -232,24 +233,42 @@ def fields(pdf,values):
     pdf.Root.AcroForm.NeedAppearances=True
     pdf.generate_appearance_streams()
 
-def edit_strings(pdf,ids,old,new):
-    require(old and old.isascii() and new.isascii(),'Use simple ASCII text')
+def edit_strings(pdf,ids,old,new,partial=False):
+    require(old and all(32<=ord(c)<=126 for c in old+new),'Use printable ASCII text')
     count=0
-    for i in ids:
+    for i in set(ids):
         page=pdf.pages[i]
         ops=[]
         supported=False
+        stack=[]
         for op in q.parse_content_stream(page):
-            if str(op.operator)=='Tf':
+            name=str(op.operator)
+            if name=='q':
+                stack.append(supported)
+            elif name=='Q':
+                supported=stack.pop() if stack else False
+            elif name=='gs':
+                state=page.Resources.ExtGState[op.operands[0]]
+                if '/Font' in state: supported=False
+            elif name=='Tf':
                 f=page.Resources.Font[op.operands[0]]
-                supported=str(f.Subtype)=='/Type1' and str(f.get('/Encoding','')) in ('/WinAnsiEncoding','/StandardEncoding','') and str(f.BaseFont) in ['/Helvetica','/Times-Roman','/Courier']
+                standard=re.fullmatch(r'/(?:Helvetica|Courier)(?:-Bold|-Oblique|-BoldOblique)?|/Times-(?:Roman|Bold|Italic|BoldItalic)',str(f.get('/BaseFont','')))
+                supported=bool(standard and str(f.Subtype)=='/Type1' and '/ToUnicode' not in f and str(f.get('/Encoding','')) in ('/WinAnsiEncoding','/StandardEncoding',''))
+                if (str(f.Subtype)=='/TrueType' and f.get('/Encoding')==q.Name.WinAnsiEncoding
+                        and '/ToUnicode' not in f and '/FontDescriptor' in f
+                        and not int(f.FontDescriptor.get('/Flags',0))&4):
+                    first=int(f.get('/FirstChar',256))
+                    widths=f.get('/Widths',[])
+                    supported=all(0<=ord(c)-first<len(widths) and widths[ord(c)-first]>0 for c in new)
             if supported:
-                replacement=pdfops.edit_run(op,old.encode(),new)
+                replacement=pdfops.edit_run(op,old.encode(),new.encode(),partial)
                 count+=int(op is not replacement)
                 op=replacement
             ops.append(op)
         page.Contents=pdf.make_stream(q.unparse_content_stream(ops))
-    require(count,'No supported exact text run found')
+    require(count,'No matching supported text run found')
+    return count
+
 
 def frames(paths):
     for path in paths:
@@ -412,8 +431,22 @@ def run(j):
             def output(doc=pdf,label='',enc=False):
                 emit('pdf',lambda path:savepdf(doc,path,enc),label,enc.user if enc else '')
             if op=='Compress' and j.get('mode') in ['Lossless','Images only']:
+                notes.append(f'{advanced.share_resources(pdf)} duplicate content, font or graphics resources consolidated.')
                 notes.append(pdfops.optimize(pdf,dpi,j.get('quality',75),j['mode']=='Images only'))
                 output()
+            elif op=='Compress' and j.get('mode')=='Subset fonts':
+                notes.append(advanced.subset_fonts(pdf))
+                def checked_subset(tmp):
+                    savepdf(pdf,tmp)
+                    with pdfium.PdfDocument(first,password=pw) as old, pdfium.PdfDocument(tmp) as new:
+                        require(len(old)==len(new),'Page count changed')
+                        for i in range(len(old)):
+                            def fingerprint(document):
+                                image,box=render(document,i,144)
+                                text=document[i].get_textpage().get_text_bounded()
+                                return box,hashlib.sha256(image.tobytes()).digest(),text
+                            require(fingerprint(old)==fingerprint(new),f'Font verification failed on page {i+1}')
+                emit('pdf',checked_subset)
             elif op=='Export fields':
                 data={str(f.T):(str(f.get('/V','')).removeprefix('/') if f.get('/FT')==q.Name.Btn else str(f.get('/V',''))) for f in pdf.Root.AcroForm.Fields if f.get('/FT')!=q.Name.Sig and '/T' in f}
                 emit('json',lambda path:path.write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf8'))
@@ -479,7 +512,9 @@ def run(j):
                                 if i>=min(n,len(other)): notes.append(f'Page {i+1} added' if i>=n else f'Page {i+1} removed');continue
                                 a,b=render(doc,i,96)[0],render(other,i,96)[0]
                                 box=ImageChops.difference(a,b).getbbox() if a.size==b.size else 'dimensions'
-                                notes.append(f'Page {i+1} · visual difference bounds at 96 DPI: {box}\n'+'\n'.join(difflib.unified_diff(read(doc,i).splitlines(),read(other,i).splitlines(),lineterm='')))
+                                left,right=read(doc,i),read(other,i)
+                                category=advanced.change_type(left,right,box)
+                                notes.append(f'Page {i+1} · {category} · visual difference bounds at 96 DPI: {box}\n'+'\n'.join(difflib.unified_diff(left.splitlines(),right.splitlines(),lineterm='')))
                             emit('txt',lambda path:path.write_text('\n'.join(notes),'utf8'))
                     else:
                         texts=[read(doc,i) for i in ids]
@@ -552,7 +587,9 @@ def run(j):
                         require(0<=2*m<min(r-l,t-b),'Invalid margin')
                         pages[i].CropBox=q.Array([l+m,b+m,r-m,t-m])
                 elif op=='Edit': overlays(pdf,j['marks'])
-                elif op=='Replace text': edit_strings(pdf,ids,j['text'],j['replacement'])
+                elif op=='Replace text':
+                    count=edit_strings(pdf,ids,j['text'],j['replacement'],j.get('partial',False))
+                    notes.append(f'{count} text operators updated. Check spacing and overflow.')
                 elif op in ['Watermark','Background']:
                     overlays(pdf,[dict(j['style'],page=i+1,text=j['text'].replace('{page}',str(i+1)).replace('{pages}',str(n)).replace('{date}',datetime.date.today().isoformat())) for i in ids],op)
                 elif op=='Remove design': pdfops.remove_design(pdf,ids)

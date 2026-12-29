@@ -27,7 +27,7 @@ with (root/'NOTICES.txt').open('w',encoding='utf8') as out:
     note(Path('THIRD_PARTY.md'),'DocForge')
     note(Path(sys.base_prefix)/'LICENSE.txt','CPython')
     note(Path('licenses/tessdata.txt'),'tessdata_fast')
-    for name in 'pikepdf pypdfium2 Pillow tesserocr python-docx python-pptx xlsxwriter lxml reportlab charset-normalizer packaging typing-extensions pyinstaller'.split():
+    for name in 'fonttools pikepdf pypdfium2 Pillow tesserocr python-docx python-pptx xlsxwriter lxml reportlab charset-normalizer packaging typing-extensions pyinstaller'.split():
         d=md.distribution(name)
         for f in d.files:
             if '.dist-info' in str(f) and any(w in str(f).lower() for w in ['license','copying']) and not any('/'+v+'/' in str(f) for v in ['vc','vc14_runtime','ucrt','vcomp14']):

@@ -20,3 +20,9 @@ The release includes NOTICES.txt and DEPENDENCIES.json separately for inspection
 * See the [PyInstaller exception](https://pyinstaller.org/en/stable/license.html), [PDFium build licensing notes](https://pypdfium2.readthedocs.io/en/stable/readme.html#licensing), [Microsoft WebView2 distribution documentation](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) and [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html). The libiconv archive SHA-256 is 3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8.
 * The review covers direct package declarations, target Cargo metadata, the shipped model and CMap notices, collected native wheel licenses and library filenames. Matching every statically linked component to its exact upstream source, including downstream build patches, remains open. No legal certification is claimed.
 * Release checks confirmed that all five versioned Rust source downloads and the pikepdf source listing were reachable. See the shipped inventory for versions.
+
+### Font compression and package provenance in 1.2
+
+[FontTools](https://github.com/fonttools/fonttools/blob/main/LICENSE) 4.69.1 uses the MIT license. The application includes its license texts. The subset tool checks the [OpenType embedding flags](https://learn.microsoft.com/en-us/typography/opentype/spec/os2#fstype) and accepts only 0 or 8. Users remain responsible for font rights. Generated test glyphs are created locally.
+
+Windows wheel downloads are pinned in windows-wheels.lock. The build records each packaged DLL and Python extension against its wheel RECORD digest or the selected Python runtime. This identifies the immediate supplier of each file. It does not enumerate all statically linked libraries or verify downstream build patches.

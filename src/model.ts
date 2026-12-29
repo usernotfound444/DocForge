@@ -131,7 +131,7 @@ export const advice: Record<string, string> = {
     "Build a raster-only copy. Discards scripts, links, fields, hidden text, metadata and attachments. All visible information remains.",
   Edit: "Drag across the page to place an object. Select Move to reposition or resize. Text, ink and images are appearances only. Notes are PDF annotations.",
   "Replace text":
-    "Exact ASCII Tj or unpositioned TJ runs only in standard Helvetica, Times or Courier. All matching runs change. Leave replacement empty to delete. No reflow. Never use for redaction.",
+    "Printable ASCII in standard Helvetica, Times, Courier variants or supported WinAnsi TrueType runs. Position adjustments split runs. Check for overflow. All matching runs change. Leave replacement empty to delete. No reflow. Never use for redaction.",
   "Create field":
     "Position on the first selected page in fractions measured from top left. Signature fields are unsigned placeholders.",
   "Replace image":
@@ -150,7 +150,7 @@ export const advice: Record<string, string> = {
   Watermark:
     "Use {page}, {pages} or {date}. Position and size are fractions of the page.",
   Compress:
-    "Lossless consolidates duplicate images. Images only recompresses suitable RGB and grayscale images and retains text. Remaining presets create JPEG pages and discard selectable text, links, forms and annotations. Compare before sharing.",
+    "Lossless shares duplicate images, content streams and simple resources. Subset fonts reduces supported embedded WinAnsi TrueType fonts after checking embedding flags, text and rendering. Use only where you have font rights. Images only recompresses suitable RGB and grayscale images and retains text. Remaining presets create JPEG pages and discard selectable text, links, forms and annotations. Compare before sharing.",
   OCR: "Creates a searchable image PDF. Review extracted text below and export corrections as TXT. Existing interactive features are lost.",
   Fill: "Use Inspect first. Enter a JSON object mapping flat field names to strings. For buttons use Yes or Off if supported. No XFA or scripts.",
   Flatten:
@@ -161,7 +161,7 @@ export const advice: Record<string, string> = {
   PowerPoint: "Each page becomes an image on a slide.",
   Crop: "Hides the outer margin. Content remains recoverable.",
   Compare:
-    "Two PDFs in file order. Scroll together and export a text diff with visual change bounds. Similarity does not prove identity.",
+    "Two PDFs in file order. Scroll together and export a text diff with change categories and visual change bounds. Similarity does not prove identity.",
   "Remove blanks":
     "Drops pages that render entirely near white at 72 DPI. Check for lost details.",
   "Replace pages":

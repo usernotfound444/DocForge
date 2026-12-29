@@ -186,6 +186,17 @@ class Checks(unittest.TestCase):
         with pdfium.PdfDocument(out) as doc:
             image=render(doc,0,96)[0]
             self.assertTrue(any(r>180 and g<80 for r,g,b in image.crop((0,0,500,180)).get_flattened_data()))
+    def test_partial_and_kerning(self):
+        with q.open(self.path,allow_overwriting_input=True) as pdf:
+            pdf.pages[0].Contents=pdf.make_stream(b'BT /F1 12 Tf 12 120 Td [(Exam) -90 (ple test)] TJ ET')
+            pdf.save(self.path)
+        with self.assertRaises(ValueError):
+            self.file('Replace text',text='Example',replacement='wrong',partial=True)
+        out=self.file('Replace text',text='test',replacement='updated',partial=True)
+        with q.open(out) as pdf:
+            self.assertIn(b'-90',pdf.pages[0].Contents.read_bytes())
+        self.assertIn('updated',PdfReader(out).pages[0].extract_text())
+
     def test_positioned_text(self):
         with q.open(self.path,allow_overwriting_input=True) as pdf:
             pdf.pages[0].Contents=pdf.make_stream(b'BT /F1 12 Tf 12 120 Td [(Exam)(ple)] TJ ET')
