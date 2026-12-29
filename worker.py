@@ -2,6 +2,7 @@
 import sys, json, re, os, io, time, uuid, difflib, math, datetime, hashlib
 from pathlib import Path
 import pikepdf as q
+from office import TextOnly,office
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps, ImageDraw, ImageFilter, ImageChops, ImageSequence
 from reportlab.pdfgen.canvas import Canvas
@@ -249,8 +250,8 @@ def run(j):
     start=time.monotonic()
     require(os.name=='nt','Windows required for non-replacing rename')
     paths=list(map(Path,j['paths']))
-    first=paths[0]
     op=j['op']
+    first=Path(j['folder'])/'Scan.png' if op=='Scan page' else paths[0]
     pw=j.get('password','')
     notes=[]
     outputs=[]
@@ -287,7 +288,32 @@ def run(j):
                 path=Path(mark['image'])
                 require(str(path)[1:3]==':\\' and path.suffix.lower() in ['.png','.jpg','.jpeg'] and path.is_file(),'Choose a local JPEG or PNG')
                 with Image.open(path) as check: check.verify()
-    if op=='Copy with name':
+    if op in ['Sign with certificate','Validate signatures','Scan page']:
+        import subprocess
+        runner=Path(os.environ['LOCALAPPDATA'])/'DocForgeExtras/Scripts/python.exe'
+        require(runner.is_file(),'Optional engine missing. See ENGINE_SETUP.md for DocForgeExtras.')
+        signing=op=='Sign with certificate'
+        if signing:
+            cert=Path(j['cert'])
+            require(str(cert)[1:3]==':\\' and cert.suffix.lower() in ['.pfx','.p12'] and cert.is_file(),'Choose a local PKCS#12 file')
+            require(j['secret'] and re.fullmatch('[A-Za-z][A-Za-z0-9_-]{0,62}',j['text'] or 'DocForgeSignature'),'Use a protected certificate and a simple field name')
+        def extra(tmp):
+            data=dict(op=op,path=str(first),output=str(tmp),field=j.get('text',''),cert=j['cert'] if signing else '',secret=j['secret'] if signing else '')
+            r=subprocess.run([str(runner),'-I',str(ROOT/'addons.py')],input=json.dumps(data).encode(),capture_output=True,creationflags=0x08000000,timeout=300)
+            require(r.returncode==0 and r.stdout,'Add-on failed. Check the optional engine installation.')
+            report=json.loads(r.stdout)
+            require('error' not in report,report.get('error'))
+            notes.append(report['notes'])
+        if op=='Scan page':
+            require(j.get('folder'),'Choose an export folder')
+            emit('png',extra)
+        else:
+            with source(first,pw) as inp: require(not inp.is_encrypted,'Encrypted signature operation unsupported')
+            if signing: emit('pdf',extra)
+            else: extra('')
+    elif op=='Office to PDF':
+        emit('pdf',lambda path:office(first,path))
+    elif op=='Copy with name':
         import shutil
         require(first.suffix.lower() in ['.pdf','.png','.jpg','.jpeg','.bmp','.tiff','.tif','.webp','.txt'],'Document extension required')
         emit(first.suffix.lower()[1:],lambda path:shutil.copyfile(first,path),password=pw)
@@ -300,12 +326,17 @@ def run(j):
         fmt=j['format']
         require(fmt in ('PNG','JPEG','TIFF','WEBP'),'Unsupported format')
         emit(fmt.lower(),lambda path:im.save(path,format=fmt,quality=j['quality']))
-    elif op=='Text to PDF':
+    elif op in ['Text to PDF','HTML to PDF']:
         import textwrap
         def write(path):
             c=Canvas(str(path),pagesize=(612,792))
             y=750
-            for line in first.read_text('utf-8-sig').splitlines():
+            content=first.read_text('utf-8-sig')
+            if op=='HTML to PDF':
+                parser=TextOnly()
+                parser.feed(content)
+                content=''.join(parser.parts)
+            for line in content.splitlines():
                 for s in textwrap.wrap(line,70) or ['']:
                     c.setFont(font(s),10)
                     c.drawString(40,y,s)

@@ -88,6 +88,17 @@ class Checks(unittest.TestCase):
         self.assertTrue(PdfReader(out).pages[0].images)
     def test_scan_options(self):
         self.assertIn('PRIVATE',self.do('OCR',[self.pic],auto=True,trim=True,deskew=True,noise=True,enhance=True)['notes'])
+    def test_html(self):
+        path=self.root/'example.html'
+        path.write_text('<h1>Example header</h1><script>invisible</script><p>Example body</p>')
+        text=PdfReader(self.file('HTML to PDF',[path])).pages[0].extract_text()
+        self.assertIn('Example body',text)
+        self.assertNotIn('invisible',text)
+    def test_failed_staging(self):
+        before=self.path.read_bytes()
+        with self.assertRaises(ValueError):self.file('Redact',marks=[self.mark|dict(x=3)])
+        self.assertEqual(self.path.read_bytes(),before)
+        self.assertFalse(list(self.root.glob('.docforge-*.tmp')))
     def test_limits(self):
         for spec in ['0','2-1','4-5','1,','1-1000000000']:
             with self.assertRaises(ValueError):selection(spec,4)

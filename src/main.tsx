@@ -1,3 +1,4 @@
+import { checkpoint, drain, Recovery } from "./queue";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
@@ -100,6 +101,8 @@ const init = {
   lang: "eng",
   fieldType: "Text",
   deskew: false,
+  cert: "",
+  secret: "",
   trim: false,
   auto: false,
   enhance: false,
@@ -146,6 +149,17 @@ function App() {
     [recent, M] = saved<Recent[]>("recent", []),
     [folder, Y] = saved("folder", ""),
     [records, K] = saved<string[]>("records", []);
+  const [recovery, recover] = useState<Recovery | null>(() =>
+    JSON.parse(localStorage.getItem("interrupted") || "null"),
+  );
+  function dismiss() {
+    localStorage.removeItem("interrupted");
+    recover(null);
+  }
+  const [engines, setEngines] = useState([false, false]);
+  useEffect(() => {
+    invoke<boolean[]>("engines").then(setEngines);
+  }, [section, op]);
   const stop = useRef(false),
     pause = useRef(false),
     input = useRef<HTMLInputElement>(null);
@@ -224,7 +238,15 @@ function App() {
       const p = paths[0];
       choose(
         pdf(p) ? 1 : 3,
-        pdf(p) ? "Edit" : /\.txt$/i.test(p) ? "Text to PDF" : "Images to PDF",
+        pdf(p)
+          ? "Edit"
+          : /\.txt$/i.test(p)
+            ? "Text to PDF"
+            : /\.html?$/i.test(p)
+              ? "HTML to PDF"
+              : /\.(docx|xlsx|pptx)$/i.test(p)
+                ? "Office to PDF"
+                : "Images to PDF",
       );
       C((c) => ({ ...c, password: "" }));
     }
@@ -256,6 +278,11 @@ function App() {
             "bmp",
             "webp",
             "txt",
+            "html",
+            "htm",
+            "docx",
+            "xlsx",
+            "pptx",
           ],
         },
       ],
@@ -267,6 +294,7 @@ function App() {
     if (dir) Y(dir);
   }
   function clear() {
+    dismiss();
     M([]);
     K([]);
     Object.keys(localStorage)
@@ -310,7 +338,38 @@ function App() {
     "Images to PDF",
   ].includes(op);
   async function run(only?: string[]) {
-    if (!path || busy) return;
+    if ((!path && op !== "Scan page") || busy) return;
+    if (op === "Scan page" && !folder) {
+      G(["Choose a destination folder first."]);
+      return;
+    }
+    if (
+      op === "Sign with certificate" &&
+      !(await confirm(
+        "Sign " +
+          file(path) +
+          " with your authorized certificate " +
+          file(cfg.cert) +
+          "?",
+      ))
+    )
+      return;
+    if (
+      op === "Office to PDF" &&
+      !(await confirm(
+        "Convert this trusted file with the local LibreOffice installation? Only proceed if you trust the source.",
+      ))
+    )
+      return;
+    if (
+      ["Validate signatures", "Sign with certificate", "Scan page"].includes(
+        op,
+      ) &&
+      !(await confirm(
+        "Run the local DocForgeExtras Python environment you installed?",
+      ))
+    )
+      return;
     if (op === "Edit" && marks.some((m) => m.kind === "Image" && !m.image)) {
       G(["Choose an image before placing it. Remove empty marks."]);
       return;
@@ -330,7 +389,7 @@ function App() {
     }
     const jobs = batch
       ? (only || files).map((p) => [p])
-      : [multi ? files : [path]];
+      : [op === "Scan page" ? [] : multi ? files : [path]];
     if (
       (batch || multi) &&
       !(await confirm(
@@ -348,15 +407,23 @@ function App() {
     J(0);
     U(false);
     stop.current = pause.current = false;
-    let next = 0,
-      ok = 0,
+    let ok = 0,
       done = 0;
-    const worker = async () => {
-      while (next < jobs.length && !stop.current) {
-        while (pause.current && !stop.current)
-          await new Promise((r) => setTimeout(r, 200));
-        if (stop.current || next >= jobs.length) return;
-        const paths = jobs[next++];
+    const pending = new Set(jobs);
+    function persist() {
+      if (history && op !== "Scan page")
+        localStorage.setItem(
+          "interrupted",
+          JSON.stringify(checkpoint(op, pending, batch)),
+        );
+    }
+    persist();
+    await drain(
+      jobs,
+      batch ? Number(cfg.workers) : 1,
+      stop,
+      pause,
+      async (paths) => {
         try {
           const result = await invoke<Result>("process", {
             job: {
@@ -383,17 +450,24 @@ function App() {
               /* truncated */
             }
           const entry =
-            file(paths[0]) + " · " + op + " · " + result.seconds + "s";
+            file(paths[0] || "Scan") +
+            " · " +
+            op +
+            " · " +
+            result.seconds +
+            "s";
           G((l) => [entry, ...l]);
           if (history) K((l) => [day() + " · " + entry, ...l].slice(0, 100));
         } catch (e) {
-          G((l) => [file(paths[0]) + " · " + String(e), ...l]);
+          G((l) => [file(paths[0] || "Scan") + " · " + String(e), ...l]);
           E((v) => [...v, paths[0]]);
         }
+        pending.delete(paths);
+        persist();
         J(++done / jobs.length);
-      }
-    };
-    await Promise.all(Array.from({ length: batch ? cfg.workers : 1 }, worker));
+      },
+    );
+    dismiss();
     if (batch)
       G((l) => [
         ok +
@@ -405,7 +479,7 @@ function App() {
         ...l,
       ]);
     S(false);
-    C((c) => ({ ...c, user: "", owner: "" }));
+    C((c) => ({ ...c, user: "", owner: "", secret: "" }));
   }
   function field(key: keyof typeof init, label: string, options?: string[]) {
     const value = cfg[key];
@@ -449,7 +523,7 @@ function App() {
             type={
               typeof value === "number"
                 ? "number"
-                : ["user", "owner", "password"].includes(key)
+                : ["user", "owner", "password", "secret"].includes(key)
                   ? "password"
                   : "text"
             }
@@ -806,6 +880,35 @@ function App() {
                   </button>
                 ))}
               </div>
+              {recovery?.files.length ? (
+                <div className="output">
+                  <b>
+                    Interrupted {recovery.operation} job ·{" "}
+                    {recovery.files.length} files
+                  </b>
+                  <p>
+                    Check the destination first. A worker may have finished.
+                    Restore inputs and review settings before exporting again.
+                  </p>
+                  <button
+                    onClick={() => {
+                      L(recovery.files);
+                      choose(
+                        recovery.batch
+                          ? 7
+                          : groups.findIndex((a) =>
+                              a.includes(recovery.operation),
+                            ),
+                        recovery.operation,
+                      );
+                      dismiss();
+                    }}
+                  >
+                    Restore inputs
+                  </button>
+                  <button onClick={dismiss}>Dismiss</button>
+                </div>
+              ) : null}
               {library()}
             </div>
           </div>
@@ -822,6 +925,19 @@ function App() {
         ) : section === 10 ? (
           <div className="scroll">
             <div className="home settings">
+              <h2>Optional engines</h2>
+              <p>
+                LibreOffice ·{" "}
+                {engines[0]
+                  ? "Located"
+                  : "Missing · install 64-bit LibreOffice in Program Files"}
+              </p>
+              <p>
+                DocForgeExtras ·{" "}
+                {engines[1]
+                  ? "Python located · packages checked when used"
+                  : "Missing · see ENGINE_SETUP.md for scanner and certificate support"}
+              </p>
               <h2>Workspace preferences</h2>
               <label>
                 <input
@@ -948,6 +1064,18 @@ function App() {
                       {op === "Compare"
                         ? "First two tabs"
                         : "All tabs in order"}
+                    </p>
+                  )}
+                  {(([
+                    "Validate signatures",
+                    "Sign with certificate",
+                    "Scan page",
+                  ].includes(op) &&
+                    !engines[1]) ||
+                    (op === "Office to PDF" && !engines[0])) && (
+                    <p>
+                      Missing optional engine. Check Settings and
+                      ENGINE_SETUP.md.
                     </p>
                   )}
                   {advice[op] && <p className="hint">{advice[op]}</p>}
@@ -1094,6 +1222,33 @@ function App() {
                       >
                         {file(style.image) || "Choose replacement"}
                       </button>
+                    </>
+                  )}
+                  {op === "Scan page" && (
+                    <button onClick={directory}>
+                      <FolderOpen />
+                      {folder || "Choose export folder"}
+                    </button>
+                  )}
+                  {op === "Sign with certificate" && (
+                    <>
+                      <button
+                        onClick={async () => {
+                          const cert = await open({
+                            filters: [
+                              {
+                                name: "Certificate",
+                                extensions: ["pfx", "p12"],
+                              },
+                            ],
+                          });
+                          if (cert) C({ ...cfg, cert });
+                        }}
+                      >
+                        {file(cfg.cert) || "Choose certificate"}
+                      </button>
+                      {field("secret", "Certificate password")}
+                      {field("text", "Field name (optional)")}
                     </>
                   )}
                   {op === "Protect" && (
@@ -1259,7 +1414,16 @@ function App() {
                     />
                   )}
                   <button
-                    disabled={!path}
+                    disabled={
+                      (!path && op !== "Scan page") ||
+                      ([
+                        "Validate signatures",
+                        "Sign with certificate",
+                        "Scan page",
+                      ].includes(op) &&
+                        !engines[1]) ||
+                      (op === "Office to PDF" && !engines[0])
+                    }
                     className="primary run"
                     onClick={() => run()}
                   >
@@ -1267,7 +1431,11 @@ function App() {
                       ? "Inspect document"
                       : op === "Redact"
                         ? "Confirm redaction"
-                        : "Export copy"}
+                        : op === "Scan page"
+                          ? "Acquire scan"
+                          : op === "Validate signatures"
+                            ? "Validate offline"
+                            : "Export copy"}
                     <ArrowUpRight />
                   </button>
                 </fieldset>
@@ -1367,4 +1535,3 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
-

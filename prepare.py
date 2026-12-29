@@ -14,6 +14,8 @@ for lang,digest in {
     if not dest.exists():urllib.request.urlretrieve('https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/'+dest.name,dest)
     if hashlib.sha256(dest.read_bytes()).hexdigest().upper()!=digest:raise RuntimeError('Model hash mismatch '+lang)
 if '--models' in sys.argv:sys.exit()
+import shutil
+shutil.copyfile('addons.py',root/'addons.py')
 internal=root/'forge/_internal'
 assert (internal/'python311.dll').exists()
 for f in internal.rglob('*'):

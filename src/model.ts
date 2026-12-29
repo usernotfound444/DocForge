@@ -25,6 +25,8 @@ export const groups = [
     "Converter",
     "Images to PDF",
     "Text to PDF",
+    "HTML to PDF",
+    "Office to PDF",
     "Page images",
     "Image format",
     "Extract text",
@@ -33,12 +35,14 @@ export const groups = [
     "Excel",
     "PowerPoint",
   ],
-  ["OCR Scanner", "OCR", "Save text"],
+  ["OCR Scanner", "OCR", "Scan page", "Save text"],
   [
     "Forms & signatures",
     "Fill",
     "Create field",
     "Export fields",
+    "Sign with certificate",
+    "Validate signatures",
     "Flatten",
     "Inspect",
     "Edit",
@@ -101,6 +105,16 @@ export const base = {
 };
 export type Mark = typeof base & { page: number };
 export const advice: Record<string, string> = {
+  "Office to PDF":
+    "Requires x64 LibreOffice. Trusted DOCX, XLSX and PPTX only. Active content and external links may be rejected. Check fonts and pagination.",
+  "HTML to PDF":
+    "UTF-8 text import only. Script, CSS, images and layout are omitted.",
+  "Scan page":
+    "Requires DocForgeExtras and a WIA scanner. Choose an export folder to save one PNG, then open it for OCR.",
+  "Sign with certificate":
+    "Optional pyHanko engine. Choose only your authorized PKCS#12 key. Creates an incremental signature in a new copy. Existing signed or encrypted documents are refused.",
+  "Validate signatures":
+    "Optional pyHanko engine. Checks embedded PDF signatures against the local trust environment without live revocation data. This cannot establish identity by itself.",
   Edit: "Drag across the page to place an object. Select Move to reposition or resize. Text, ink and images are appearances only. Notes are PDF annotations.",
   "Replace text":
     "Exact ASCII Tj runs only in standard Helvetica, Times or Courier. All matching runs change. Leave replacement empty to delete. No reflow. Never use for redaction.",

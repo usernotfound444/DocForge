@@ -42,7 +42,7 @@ async fn read(path: String) -> Result<tauri::ipc::Response, String> {
 }
 fn run(exe: PathBuf, job: serde_json::Value) -> Result<serde_json::Value, String> {
     let files = job["paths"].as_array().ok_or("No input")?;
-    if files.is_empty() || files.len() > 500 {
+    if (files.is_empty() && job["op"] != "Scan page") || files.len() > 500 {
         return Err("Choose 1 to 500 files".into());
     }
     for file in files {
@@ -105,10 +105,20 @@ fn startup() -> Vec<String> {
         .take(20)
         .collect()
 }
+#[tauri::command]
+fn engines() -> [bool; 2] {
+    let has = |key: &str, sub: &str| {
+        std::env::var_os(key).is_some_and(|p| PathBuf::from(p).join(sub).is_file())
+    };
+    [
+        has("ProgramFiles", "LibreOffice/program/soffice.com"),
+        has("LOCALAPPDATA", "DocForgeExtras/Scripts/python.exe"),
+    ]
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![process, read, startup])
+        .invoke_handler(tauri::generate_handler![process, read, startup, engines])
         .run(tauri::generate_context!())
         .expect("DocForge failed to start");
 }
