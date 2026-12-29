@@ -1,4 +1,4 @@
-# Verification record · 1.0.0 prerelease
+# Verification record · 1.1.0 prerelease
 
 This implementation is incomplete against the full product brief. It is intended for evaluation with trusted inputs. See the [conversion matrix](SUPPORTED_FORMATS.md), [manual](USER_GUIDE.md) and [security notes](SECURITY.md).
 
@@ -7,50 +7,45 @@ This implementation is incomplete against the full product brief. It is intended
 | Area | Implemented | Limits and unverified behavior |
 |---|---|---|
 | Desktop | Eleven destinations, search, drop zone, keyboard shortcuts, dark and light themes, tabs, custom icon | Accessibility and DPI testing are partial. |
-| Reading | PDF.js on-demand pages, thumbnails, basic contents and links, bookmarks, position, navigation, source print, page pairs, continuous scroll, text selection and matching-run highlights | External URLs are copied. Layout, complex scripts, printing and large-file memory need broader tests. Presenter-style fullscreen is unavailable. |
-| Editing | Added text, images, boxes, lines, arrows, ink, notes, stamps, visual markup, move, resize, undo, redo, copy export. Exact Type 1 ASCII run replacement and supported image resource replacement | Original content is not generally editable. Overlay geometry has restrictions. Most overlays become fixed page content. |
-| Pages and compression | Merge, range split, extract, reorder, duplicate, reverse, rotate, delete, insert, replace, blank detection, crop, resize, two-up and booklet. Lossless stream rewrite and JPEG page presets | Thumbnail drag uses the original sequence for each gesture. Advanced structure preservation and blank detection are limited. No dedicated font subsetting, full resource deduplication or image-only recompression. Result preview follows export. |
-| Design | Image or text overlay, opacity, position, rotation, numbering and date tokens, DocForge note removal | No dedicated background designer or removal of flattened watermarks. |
+| Reading | PDF.js on-demand pages, thumbnails, basic contents and links, bookmarks, position, navigation, source print, page pairs, continuous scroll, text selection and matching-run highlights | External URLs are copied. Layout, complex scripts, printing and large-file memory need broader tests. Fullscreen reading was tested. |
+| Editing | Added text, images, boxes, lines, arrows, ink, notes, stamps, visual markup, move, resize, undo, redo, copy export. Exact simple Type 1 ASCII Tj and TJ run replacement and supported image resource replacement | Original content is not generally editable. Overlay geometry has restrictions. Most overlays become fixed page content. |
+| Pages and compression | Merge, range split, extract, reorder, duplicate, reverse, rotate, delete, insert, replace, blank detection, crop, resize, two-up and booklet. Lossless stream rewrite and JPEG page presets | Repeated thumbnail moves and paginated output previews are supported. Advanced structure preservation and blank detection are limited. Simple images can be deduplicated and recompressed. No dedicated font subsetting or general resource deduplication. |
+| Design | Image or text overlay, opacity, position, rotation, numbering and date tokens, DocForge note removal | Supports backgrounds and removal of tagged 1.1 design layers. Flattened watermarks remain. |
 | OCR | Offline image and multipage PDF recognition, confidence, searchable PDF, orientation, trim, contrast, threshold, noise filtering, deskew, review and TXT corrections | Searchable pages are rendered copies. No perspective correction. Indic accuracy and shaping not validated. WIA optional and hardware untested. |
-| Forms | Flat field inspection, creation, filling, JSON import/export and flattening | Basic text, choice and button states. Limited radio support. No XFA, dynamic scripts, general field redesign or date semantics. |
-| Security | Owner-authorized unlock, AES-256, permissions, selected metadata, active-entry inspection, attachment export to BIN, raster redaction and structural checks | No general sanitizer for ordinary edits. Check redaction alignment and completeness manually. No independent security audit. |
+| Forms | Flat field inspection, creation, filling, JSON import/export and flattening | Includes simple radio groups, date validation, renaming and field flags. No XFA, dynamic scripts or general field redesign. |
+| Security | Owner-authorized unlock, AES-256, permissions, selected metadata, active-entry inspection, attachment export to BIN, raster redaction and structural checks | Sanitize rebuilds raster pages. Ordinary edits can preserve active content. Check redaction alignment and completeness manually. No independent security audit. |
 | Signatures | Typed, drawn or imported appearances. Empty fields. Optional pyHanko PKCS#12 signing and offline checks | No live revocation checks, hardware keys, time-stamping or assurance of legal validity. |
-| Comparison | Linked scrolling, page differences, extracted text diff and visual bounds, text report | No pixel overlay, semantic explanation or automatic classification of reflow. |
+| Comparison | Linked scrolling, page differences, extracted text diff and visual bounds, text report | A red pixel overlay is available as a visual report. No semantic explanation or automatic classification of reflow. |
 | Queue and storage | Per-file concurrency, pause/cancel pending work, retry, history, template names, collision protection, bookmarks, favorites and collection label | Progress by completed job. Active workers continue. Recovery restores pending inputs and omits edits and credentials. Browser profile storage instead of SQLite. No broad filesystem indexing. |
 
 ## Automated verification
 
-The source revision [f9e97f8](https://github.com/usernotfound444/DocForge/commit/f9e97f8a7ac36fe9008770e712fed14cc940571c) passed local TypeScript, ESLint, production Vite build, Rust formatting, Clippy with warnings denied, two Rust unit tests, nine Vitest tests and fifteen Python unittest groups. Tests use generated documents and randomly generated credentials. The separate optional signature smoke test passed using a short-lived self-signed key. It verified integrity and correctly returned no trusted path. This does not test a real CA chain.
+[Windows CI](https://github.com/usernotfound444/DocForge/actions/runs/52504726678) checks [ce376c5](https://github.com/usernotfound444/DocForge/commit/ce376c55555cd3158eca29506796e4058f002b2e). The local GNU release and the hosted MSVC build are independent. The release worker uses CPython 3.11.18 from python-build-standalone. To reproduce the runtime selection, create .venv with uv venv --python 3.11.18 --seed .venv before following the build instructions. The release build used a separate environment directory and pointed PyInstaller at that environment's tesserocr.libs.
 
-The Python tests cover organization, rendering, text and image edits, notes, field creation and filling, flattening, OCR, conversion, encryption and unlock, compression, Unicode names, collision handling, a 1,000-page extraction, malformed input, rejected staging and raster masking. pypdf, PDFium and Poppler provide independent checks on selected outputs. The synthetic redaction test checks masked pixels, text absence and metadata. A separate Poppler render was reviewed visually.
+Local checks passed TypeScript, ESLint, Vitest (11), Vite, Rust formatting, Clippy with warnings denied, Rust tests (3) and worker tests (27). The worker tests cover synthetic content, Unicode names, a 1,000-page document, unsupported edits, malformed input, failed staging, permissions, redaction, stale masks, sanitization, OCR, field round trips, output previews, image optimization and page geometry. Queue tests cover concurrency, pause, cancellation and recovery checkpoints.
 
-The [Windows workflow](https://github.com/usernotfound444/DocForge/actions/runs/52454342728) records hosted checks. The [earlier build](https://github.com/usernotfound444/DocForge/actions/runs/52452455574) passed the complete pipeline.
+The hosted LibreOffice test converted one-page DOCX, XLSX and PPTX inputs, checked page counts and extracted text using pypdf, and rejected an embedded binary for each input. An initial PowerPoint failure exposed a printer-settings compatibility issue. The fix removes the printer settings before conversion.
 
-## Environment and limits
+For dependency checks, scope and exceptions, read [security](SECURITY.md) and [third-party notices](THIRD_PARTY.md). For real Windows screenshots see [output preview](docs/screenshots/preview.png), [editor](docs/screenshots/editor.png), [dark mode](docs/screenshots/dark.png) and [Home](docs/screenshots/overview.png). The gallery includes earlier captures of the same workspace.
 
-Local Windows 11 Home Single Language, 13th Gen Core i5-13420H, approximately 16 GB RAM, x64 GNU Rust and Tauri NSIS. The host already had WebView2 and Visual C++ runtime files. No clean Windows VM, real scanner, installed LibreOffice, production certificate or real-world document corpus was available. Full crash, power-loss, resource exhaustion, long-path, hostile-input, lock and filesystem race testing remain outstanding. License inventory and source audits cannot guarantee all transitive obligations or eliminate every defect.
+## Remaining verification
 
-Screenshots from a real local installation with synthetic content are available in [light mode](docs/screenshots/editor.png), [dark mode](docs/screenshots/dark.png) and [Home](docs/screenshots/overview.png).
+Tests used a Windows 11 x64 laptop with an i5-13420H, about 16 GB of memory and existing WebView2 and Visual C++ runtimes, plus hosted Windows runners. No physical scanner, trusted production certificate, clean consumer Windows VM without prerequisites or representative multilingual corpus was available. Synthetic signing does not establish real-world trust. Hindi and Odia model loading and glyph round trips do not establish recognition accuracy. Larger hostile-input, memory pressure, power loss, link race, long path, printer, DPI and accessibility tests remain open. The application is unsigned.
 
+## Installed release checks
 
-## Installed Windows checks
+Both hosted Windows jobs passed, including installation, packaged tests and uninstallation. On Windows 11 the exact installer below exited with code zero. All 377 inventoried files matched. The two runtime copies matched the machine's system DLL. UI Automation opened the synthetic Annual review file, paged through the output preview, toggled fullscreen, navigated pages, ran OCR and opened the comparison view. Poppler extracted all three expected headings. The installed test verified staging interruption and retry, simultaneous rotations, pixel equality after lossless rewriting and split/merge, image conversions, JSON round trips, drawing, comparison and OCR model loading. pypdf confirmed one image per redacted page, no extracted text or annotations and black pixels in the selected area. Synthetic certificate checks reported intact signed content without a trusted chain. WIA reported no scanner. Uninstall removed the application directory and per-user registration.
 
-The final unsigned per-user NSIS installer was installed successfully on this machine. Automated Windows UI Automation checks launched the application, opened the generated Annual review PDF, navigated pages, changed fit and theme, ran a three-page OCR export and opened the comparison preview. Poppler extracted the expected title from that copy. Silent uninstall removed the installation directory and registration. The installer remains available separately.
+## Benchmarks
 
-The installed worker passed JPEG, PNG, BMP, TIFF and WebP image input, a combined image PDF, all four page-image exports, image resizing, JSON field round trip, ink rendering, a comparison report and pixel equality on the lossless rewrite and split/merge round trip. Two concurrent rotations produced separate outputs with the expected rotation. Hindi and Odia models loaded and produced PDFs. Separate Indic text round-trip tests verified glyph embedding with a Windows font collection. These checks are not language accuracy tests. WIA returned no connected scanner. The optional engine also correctly detected an unsigned PDF.
-
-## Single-run observations
-
-Results below are samples from this Windows laptop. Timings vary with load and caches. They are not speed guarantees. The benchmark uses synthetic input from benchmark.py. Worker wall time includes starting the packaged process. Window creation and the working set were sampled from PowerShell. PDFium rendering was measured in-process, separately from PDF.js.
+These single runs used generated documents from benchmark.py. Worker times include process startup. The window measurement ends when the native handle appears. PDFium is measured separately from the viewer.
 
 | Observation | Result |
 |---|---|
-| Launch to first main window handle | 682 ms |
-| Main process working set about two seconds later | 33,730,560 bytes |
-| Sum of app and descendant working sets after worker checks | 448,872,448 bytes, shared pages may be counted repeatedly |
-| PDFium open and render first 600 × 770 pt page at 144 DPI | 20.92 ms |
-| English OCR of one 1,200 × 1,540 PNG | 0.896 s wall time, 0.531 s inside job, 92% engine confidence |
-| Lossless three-page PDF rewrite | 0.623 s wall time, 17,546 to 5,751 bytes, 67.2% smaller |
-| One-region raster redaction on three pages | 0.948 s wall time, 251,881 bytes |
+| Launch with PDF to first window handle | 768 ms |
+| Open and render first page at 144 DPI with PDFium | 17.06 ms |
+| English OCR on a 1200 × 1540 PNG | 0.989 s, 92% engine confidence |
+| Lossless three-page rewrite | 0.740 s, 17,546 to 5,752 bytes |
+| Raster redaction on three pages | 0.712 s, 251,881 bytes |
 
-Installer size is 49,968,809 bytes. SHA-256 is 5b75081e14a9e0dc7ce2eecdb0e0b940b267d5533b0450fea005da6aa7455cc3. The published documentation and installed test script follow the app source commit. See [the successful preceding Windows run](https://github.com/usernotfound444/DocForge/actions/runs/52453679117) and the linked source workflow for the final font change.
+The unsigned installer is 51,273,494 bytes. Its SHA-256 is f9382df049b6d361f1bc6afc0db44950cdf8fc0bab6d6a580baf250df7d44471.

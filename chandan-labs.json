@@ -4,14 +4,14 @@
   "category": "PDF & Document Management",
   "description": "A local-first Windows PDF toolkit with editing, conversion, OCR, compression, redaction, and batch processing.",
   "features": [
-    "PDF viewing and editing",
+    "PDF editing and output previews",
     "Merge, split, rotate and compress",
     "Image and document conversion",
     "Offline OCR",
-    "Raster redaction and password protection",
+    "Raster redaction, sanitization and password protection",
     "PDF forms and signature appearances",
     "Batch processing"
   ],
-  "limitations": "Unsigned prerelease. Requires x64 Visual C++ runtime and WebView2. Limited text editing, raster-only redaction and approximate Office exports. Certificate and WIA tools need DocForgeExtras. Office import requires LibreOffice. Scanner and Office import unverified.",
+  "limitations": "Unsigned prerelease. Requires x64 Visual C++ runtime and WebView2. Limited text editing, raster-only redaction and approximate Office exports. Certificate and WIA tools need DocForgeExtras. Office import requires LibreOffice. WIA hardware unverified. Office import tested on simple OOXML files.",
   "screenshot": "docs/screenshots/overview.png"
 }

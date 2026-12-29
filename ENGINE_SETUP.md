@@ -8,7 +8,7 @@ The installer includes pikepdf/QPDF, PDFium, PDF.js, Tesseract and English (eng)
 
 Settings checks for the executables described here. The optional controls are disabled when their runtime is missing. Availability of the executable does not establish that the packages, certificate or hardware are usable.
 
-For DOCX, XLSX and PPTX, install [LibreOffice x64](https://www.libreoffice.org/download/download-libreoffice/) at the default location so that %ProgramFiles%\LibreOffice\program\soffice.com exists. Use only trusted, macro-free documents. Office conversion is explicitly confirmed, uses a private temporary profile and rejects detected embedded components and external relationships. The screening cannot establish that a file is safe. The external engine has the permissions of your account. Device-specific testing remains pending.
+For DOCX, XLSX and PPTX, install [LibreOffice x64](https://www.libreoffice.org/download/download-libreoffice/) at the default location so that %ProgramFiles%\LibreOffice\program\soffice.com exists. Use only trusted, macro-free documents. Office conversion is explicitly confirmed, uses a private temporary profile and rejects detected embedded components and external relationships. The screening cannot establish that a file is safe. The external engine has the permissions of your account. Printer-specific binary settings are omitted before import. Check page sizes, fonts and print ranges after conversion.
 
 For pyHanko certificates or WIA, install trusted 64-bit Python 3.11 and use a dedicated environment. From PowerShell run
 

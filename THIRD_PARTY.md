@@ -11,3 +11,12 @@ The installer contains engine/NOTICES.txt with license texts collected from inst
 Optional user-installed dependencies include [LibreOffice](https://www.libreoffice.org/about-us/licenses/), [pyHanko](https://github.com/MatthiasValvekens/pyHanko) and [pywin32](https://github.com/mhammond/pywin32). These engines are not part of the installer. This inventory is a build aid. Complete transitive redistribution review is pending.
 
 The installer includes engine/DEPENDENCIES.json with target Cargo packages, production web dependencies excluding the Node canvas backend, selected wheel metadata and SHA-256 hashes of packaged engine files. This includes build dependencies. The appended MPL source links cover unmodified Rust components. Adobe CMap terms accompany the PDF.js data. See inventory.py for the reviewed license families and scope. The generated inventory does not assign a single license to all native code in a wheel.
+
+### Distribution review for 1.1.0
+
+The release includes NOTICES.txt and DEPENDENCIES.json separately for inspection. The two locally copied runtime DLLs are intentionally outside the pre-install manifest. The Windows installation test checks their contents against the local system file.
+
+* The [Mozilla guidance](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) applies to the MPL components. In addition to pikepdf, see the source links for cssparser, cssparser-macros, dtoa-short, option-ext and selectors in NOTICES.txt. Their source remains under MPL 2.0.
+* See the [PyInstaller exception](https://pyinstaller.org/en/stable/license.html), [PDFium build licensing notes](https://pypdfium2.readthedocs.io/en/stable/readme.html#licensing), [Microsoft WebView2 distribution documentation](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) and [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html). The libiconv archive SHA-256 is 3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8.
+* The review covers direct package declarations, target Cargo metadata, the shipped model and CMap notices, collected native wheel licenses and library filenames. Matching every statically linked component to its exact upstream source, including downstream build patches, remains open. No legal certification is claimed.
+* Release checks confirmed that all five versioned Rust source downloads and the pikepdf source listing were reachable. See the shipped inventory for versions.

@@ -14,7 +14,7 @@
 | Image or PDF | Searchable PDF and reviewed TXT | OCR on raster pages. Text quality and language coverage vary. |
 | AcroForm | JSON and back | Simple top-level names and values. No XFA or scripting. |
 | UTF-8 HTML | PDF | Text-only import. No CSS, images or script execution. |
-| DOCX, XLSX, PPTX | PDF | Optional LibreOffice x64. Restricted to trusted files. Untested on this host. |
+| DOCX, XLSX, PPTX | PDF | Optional LibreOffice x64. Restricted to trusted files. Windows CI verified one-page examples with text and rejection of embedded binaries. Printer data is stripped. Complex documents remain unverified. |
 | WIA scanner | PNG | Optional Python and pywin32. No hardware verification. |
 | PDF and PFX or P12 | Signed PDF | Optional pyHanko. Synthetic self-signed test only. |
 

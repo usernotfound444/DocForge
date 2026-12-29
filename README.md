@@ -1,21 +1,21 @@
 # DocForge
 
-**1.0.0 · Windows 11 x64 · unsigned prerelease**  
+**1.1.0 · Windows 11 x64 · unsigned prerelease**
 B D Chandan Behera · Chandan Labs
 
-Open PDFs, organize pages, annotate, extract text, convert images, run local OCR and export new files. No accounts, remote processing, subscriptions, telemetry or paid services. This is an incomplete prerelease. Use trusted test copies and check every output.
+Open PDFs, organize pages, annotate, extract text, convert images, run local OCR and export new files. No accounts, remote processing, subscriptions, telemetry or paid services. Upgrade from 1.0.0 before opening documents. See the [security review](SECURITY.md). Use trusted test copies and check every output.
 
 ![DocForge on Windows](docs/screenshots/overview.png)
 
-[Editor screenshot](docs/screenshots/editor.png) · [Dark mode](docs/screenshots/dark.png)
+[Output preview](docs/screenshots/preview.png) · [Editor screenshot](docs/screenshots/editor.png) · [Dark mode](docs/screenshots/dark.png)
 
-[Download and release notes](https://github.com/usernotfound444/DocForge/releases/tag/v1.0.0) · [Engine setup](ENGINE_SETUP.md) · [User guide](USER_GUIDE.md) · [Supported formats](SUPPORTED_FORMATS.md) · [Verification](BUILD_STATUS.md)
+[Download and release notes](https://github.com/usernotfound444/DocForge/releases/tag/v1.1.0) · [Engine setup](ENGINE_SETUP.md) · [User guide](USER_GUIDE.md) · [Supported formats](SUPPORTED_FORMATS.md) · [Verification](BUILD_STATUS.md)
 
 Install the Microsoft x64 Visual C++ v14 Redistributable and Edge WebView2 Runtime before running setup. Check the installer hash against SHA256SUMS.txt. Windows may warn because the installer is unsigned.
 
 ## Build locally
 
-Use Windows x64, Python 3.11 x64, stable Rust with MSVC and C++ Build Tools or a matching Rust GNU host with x64 MinGW, Node 22, npm and PowerShell 7. Set up the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). From the project root run
+Use Windows x64, Python 3.11.18 x64, stable Rust with MSVC and C++ Build Tools or a matching Rust GNU host with x64 MinGW, Node 24, npm and PowerShell 7. Set up the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). From the project root run
 
 ```powershell
 npm ci
