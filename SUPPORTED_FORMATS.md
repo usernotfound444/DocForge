@@ -13,7 +13,9 @@
 | PDF | PPTX | Page image per slide. No editable shapes. |
 | Image or PDF | Searchable PDF and reviewed TXT | OCR on raster pages. Text quality and language coverage vary. |
 | AcroForm | JSON and back | Simple top-level names and values. No XFA or scripting. |
-| Office files and HTML | PDF | Direct import unavailable. |
-| Physical scanner | Image | Driver acquisition unavailable. Import saved images. |
+| UTF-8 HTML | PDF | Text-only import. No CSS, images or script execution. |
+| DOCX, XLSX, PPTX | PDF | Optional LibreOffice x64. Restricted to trusted files. Untested on this host. |
+| WIA scanner | PNG | Optional Python and pywin32. No hardware verification. |
+| PDF and PFX or P12 | Signed PDF | Optional pyHanko. Synthetic self-signed test only. |
 
 Initial previews cover PDFs, JPEG, PNG and WebP. BMP, TIFF and text input may only display a filename. Check complex layouts and extracted content before relying on any conversion.

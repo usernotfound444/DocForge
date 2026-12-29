@@ -12,6 +12,6 @@
     "PDF forms and signature appearances",
     "Batch processing"
   ],
-  "limitations": "Unsigned prerelease. Requires x64 Visual C++ runtime and WebView2. Limited text editing, raster-only redaction and approximate Office exports. No certificate signing, validation or scanner driver integration.",
+  "limitations": "Unsigned prerelease. Requires x64 Visual C++ runtime and WebView2. Limited text editing, raster-only redaction and approximate Office exports. Certificate and WIA tools need DocForgeExtras. Office import requires LibreOffice. Scanner and Office import unverified.",
   "screenshot": "docs/screenshots/overview.png"
 }
